@@ -18,8 +18,14 @@ name: Deploy Nuget and Version Increment
 # Package ids:
 #   The NUGET_PACKAGE_PREFIX repository variable (Settings -> Secrets and variables -> Actions -> Variables)
 #   renames every EvDb.* package to <prefix>.*, e.g. EvDb.Net -> EvDb.Net.Core (see Directory.Build.targets).
-#   A repository without the variable publishes the EvDb.* ids as before. NUGET_API_KEY must be able to push
-#   the ids this repository publishes.
+#   A repository without the variable publishes the EvDb.* ids as before.
+#
+# NuGet credentials, one of:
+#   Trusted publishing (bnayae/EvDb): set the NUGET_USER repository variable to the nuget.org profile name that
+#     owns a trusted publishing policy for this repository and this workflow file (dotnet-version-deployment.yml).
+#     Each run then gets a NuGet API key valid for one hour, through GitHub OIDC; no secret is stored.
+#   API key (outsidenote/eventualize): without NUGET_USER, the NUGET_API_KEY secret is used. It must be able to
+#     push the ids this repository publishes.
 #
 # Order matters: the version is committed and tagged only after the packages are pushed.
 # A failed run therefore leaves main untouched, and re-running it publishes the same version
@@ -54,6 +60,8 @@ jobs:
     permissions:
       # Lets the default GITHUB_TOKEN commit and push the version change and its tag.
       contents: write
+      # Lets NuGet/login exchange a GitHub OIDC token for a short-lived NuGet API key (trusted publishing).
+      id-token: write
 
     env:
       # Empty unless the repository defines the variable; see "Package ids" above.
@@ -152,9 +160,19 @@ jobs:
           dotnet build --configuration Release --no-restore "${prefix_args[@]}"
         shell: bash
 
-      # Fails fast, before anything is published, when the key expired or cannot push the packages.
+      # Trusted publishing: fails here, before anything is published, when nuget.org has no matching policy.
+      # Runs in a dry run too, so a dry run checks the policy. The key it returns is valid for one hour.
+      - name: NuGet login (trusted publishing)
+        id: nuget_login
+        if: ${{ vars.NUGET_USER != '' }}
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # API key: fails fast, before anything is published, when the key expired or cannot push the packages.
       # NuGet.org API keys expire after at most 365 days.
       - name: Check NuGet API key
+        if: ${{ vars.NUGET_USER == '' }}
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
@@ -192,7 +210,8 @@ jobs:
       - name: Push generated package
         if: ${{ !inputs.dry_run }}
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          # The trusted publishing key when NUGET_USER is set, otherwise the stored secret.
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY || secrets.NUGET_API_KEY }}
         # Quoted so that dotnet, not bash, expands the recursive wildcard.
         run: dotnet nuget push "./**/*.nupkg" -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json --skip-duplicate
         shell: bash
