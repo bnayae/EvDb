@@ -15,6 +15,12 @@ name: Deploy Nuget and Version Increment
 #   A manual run (workflow_dispatch) can override the setting with the "increment" input; the setting is then left as is.
 # A major increment resets minor and patch (4.0.26 -> 5.0.0); a minor increment resets patch (4.0.26 -> 4.1.0).
 #
+# Package ids:
+#   The NUGET_PACKAGE_PREFIX repository variable (Settings -> Secrets and variables -> Actions -> Variables)
+#   renames every EvDb.* package to <prefix>.*, e.g. EvDb.Net -> EvDb.Net.Core (see Directory.Build.targets).
+#   A repository without the variable publishes the EvDb.* ids as before. NUGET_API_KEY must be able to push
+#   the ids this repository publishes.
+#
 # Order matters: the version is committed and tagged only after the packages are pushed.
 # A failed run therefore leaves main untouched, and re-running it publishes the same version
 # (packages that did reach NuGet are skipped by --skip-duplicate).
@@ -48,6 +54,10 @@ jobs:
     permissions:
       # Lets the default GITHUB_TOKEN commit and push the version change and its tag.
       contents: write
+
+    env:
+      # Empty unless the repository defines the variable; see "Package ids" above.
+      PACKAGE_PREFIX: ${{ vars.NUGET_PACKAGE_PREFIX }}
 
     steps:
       # Uses the default GITHUB_TOKEN. The former CI_PAT expired, and a personal token is not needed:
@@ -127,30 +137,50 @@ jobs:
         run: dotnet restore /property:Configuration=Release
         shell: bash
 
+      # The build also creates the packages (GeneratePackageOnBuild), so the prefix is applied here.
       - name: .NET Build
-        run: dotnet build --configuration Release --no-restore
+        run: |
+          prefix_args=()
+          if [[ -n "$PACKAGE_PREFIX" ]]; then
+            if [[ ! "$PACKAGE_PREFIX" =~ ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*$ ]]; then
+              echo "::error::NUGET_PACKAGE_PREFIX must be a dotted package id prefix such as EvDb.Net, not '$PACKAGE_PREFIX'"
+              exit 1
+            fi
+            prefix_args=("-p:EvDbPackagePrefix=$PACKAGE_PREFIX")
+            echo "Packages are published as $PACKAGE_PREFIX.* (NUGET_PACKAGE_PREFIX)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          dotnet build --configuration Release --no-restore "${prefix_args[@]}"
         shell: bash
 
-      # Fails fast, before anything is published, when the key expired or cannot push EvDb packages.
+      # Fails fast, before anything is published, when the key expired or cannot push the packages.
       # NuGet.org API keys expire after at most 365 days.
       - name: Check NuGet API key
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-          PUBLISHED_VERSION: ${{ steps.version.outputs.previous }}
         run: |
           if [[ -z "$NUGET_API_KEY" ]]; then
             echo "::error::The NUGET_API_KEY secret is not set"
             exit 1
           fi
-          # Asks NuGet for a short-lived verification key; this succeeds only with a valid key that can push EvDb.Core.
+          package="${PACKAGE_PREFIX:-EvDb}.Core"
+          package_lower=$(tr '[:upper:]' '[:lower:]' <<< "$package")
+          # The verification key is asked for an existing version: the latest one on nuget.org.
+          latest=$(curl -sS "https://api.nuget.org/v3-flatcontainer/$package_lower/index.json" |
+                     python3 -I -c 'import json, sys; print(json.load(sys.stdin)["versions"][-1])' 2>/dev/null || true)
+          if [[ -z "$latest" ]]; then
+            # First release of these ids: there is nothing to verify against yet, the push itself checks the key.
+            echo "::notice::$package is not on nuget.org yet (first release); the push step will check NUGET_API_KEY"
+            exit 0
+          fi
+          # Asks NuGet for a short-lived verification key; this succeeds only with a valid key that can push the package.
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Length: 0' \
                      -H "X-NuGet-ApiKey: $NUGET_API_KEY" \
-                     "https://www.nuget.org/api/v2/package/create-verification-key/EvDb.Core/$PUBLISHED_VERSION")
+                     "https://www.nuget.org/api/v2/package/create-verification-key/$package/$latest")
           if [[ "$status" != "200" ]]; then
-            echo "::error::NuGet rejected NUGET_API_KEY (HTTP $status). Create a new key on nuget.org with push rights to the EvDb.* packages and update the repository secret."
+            echo "::error::NuGet rejected NUGET_API_KEY for $package (HTTP $status). Create a new key on nuget.org with push rights to the ${PACKAGE_PREFIX:-EvDb}.* packages and update the repository secret."
             exit 1
           fi
-          echo "NuGet API key accepted"
+          echo "NuGet API key accepted for $package"
         shell: bash
 
       - name: Upload coverage reports to Codecov

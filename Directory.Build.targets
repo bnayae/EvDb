@@ -1,0 +1,33 @@
+<Project>
+	<!--
+		Parallel package line: when EvDbPackagePrefix is set (for example -p:EvDbPackagePrefix=EvDb.Net),
+		every package whose id starts with "EvDb." is published as "<prefix>.<rest>" instead:
+		EvDb.Core -> EvDb.Net.Core, EvDb.Adapters.Store.EvDbPostgres -> EvDb.Net.Adapters.Store.EvDbPostgres.
+		Assembly names and namespaces do not change, so code written against EvDb.* works with either line.
+
+		Unset (the default), nothing here applies and the packages keep their EvDb.* ids.
+		The version workflow sets it from the NUGET_PACKAGE_PREFIX repository variable, so only a repository
+		that defines that variable publishes the renamed packages.
+
+		This is a .targets file, not .props, because it must run after each project file:
+		some projects set PackageId, Authors or RepositoryUrl themselves.
+		A -p: global property also reaches referenced projects, so package dependencies use the new ids too.
+	-->
+	<PropertyGroup Condition="'$(EvDbPackagePrefix)' != '' and '$(IsPackable)' == 'true'">
+		<PackageId Condition="'$(PackageId)' == ''">$(AssemblyName)</PackageId>
+		<PackageId Condition="'$(PackageId)' == ''">$(MSBuildProjectName)</PackageId>
+		<PackageId Condition="$(PackageId.StartsWith('EvDb.'))">$(EvDbPackagePrefix).$(PackageId.Substring(5))</PackageId>
+
+		<!-- Metadata of the EvDb.Net line, a continuation of EvDb (outsidenote/eventualize) by Roma Bronstein. -->
+		<Authors>Bnaya Eshet, Roma Bronstein</Authors>
+		<Company></Company>
+		<Copyright>Copyright © Roma Bronstein, Bnaya Eshet and contributors</Copyright>
+		<RepositoryUrl>https://github.com/bnayae/EvDb</RepositoryUrl>
+		<PackageProjectUrl>https://github.com/bnayae/EvDb</PackageProjectUrl>
+		<PackageReleaseNotes>
+			5.0.0: first release under the $(EvDbPackagePrefix).* package ids. It continues the EvDb.* packages
+			(https://github.com/outsidenote/eventualize); assembly names and namespaces are unchanged.
+			$(PackageReleaseNotes)
+		</PackageReleaseNotes>
+	</PropertyGroup>
+</Project>
