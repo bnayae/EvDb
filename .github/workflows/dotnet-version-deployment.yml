@@ -142,23 +142,53 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: .NET Restore dependencies
-        run: dotnet restore /property:Configuration=Release
-        shell: bash
-
-      # The build also creates the packages (GeneratePackageOnBuild), so the prefix is applied here.
-      - name: .NET Build
+      # Restore and build must both get the prefix. Pack takes the ids of project-reference dependencies from the
+      # restore output (obj/project.assets.json), so a restore without it publishes <prefix>.* packages that depend
+      # on the unprefixed EvDb.* ids (5.0.0 did: EvDb.Net.Core -> EvDb.Abstractions, which does not exist at 5.0.0).
+      - name: Package id prefix
         run: |
-          prefix_args=()
           if [[ -n "$PACKAGE_PREFIX" ]]; then
             if [[ ! "$PACKAGE_PREFIX" =~ ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*$ ]]; then
               echo "::error::NUGET_PACKAGE_PREFIX must be a dotted package id prefix such as EvDb.Net, not '$PACKAGE_PREFIX'"
               exit 1
             fi
-            prefix_args=("-p:EvDbPackagePrefix=$PACKAGE_PREFIX")
+            echo "PREFIX_PROPERTY=-p:EvDbPackagePrefix=$PACKAGE_PREFIX" >> "$GITHUB_ENV"
             echo "Packages are published as $PACKAGE_PREFIX.* (NUGET_PACKAGE_PREFIX)" >> "$GITHUB_STEP_SUMMARY"
           fi
-          dotnet build --configuration Release --no-restore "${prefix_args[@]}"
+        shell: bash
+
+      - name: .NET Restore dependencies
+        run: dotnet restore /property:Configuration=Release ${PREFIX_PROPERTY:+"$PREFIX_PROPERTY"}
+        shell: bash
+
+      # The build also creates the packages (GeneratePackageOnBuild).
+      - name: .NET Build
+        run: dotnet build --configuration Release --no-restore ${PREFIX_PROPERTY:+"$PREFIX_PROPERTY"}
+        shell: bash
+
+      # Fails before anything is published when a <prefix>.* package depends on an EvDb.* id outside the prefix.
+      - name: Check package dependency ids
+        if: ${{ env.PACKAGE_PREFIX != '' }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          bad=0
+          checked=0
+          while read -r package; do
+            checked=$((checked + 1))
+            while read -r dependency; do
+              if [[ "$dependency" == EvDb.* && "$dependency" != "$PACKAGE_PREFIX".* ]]; then
+                echo "::error::${package##*/} depends on $dependency, which is not a $PACKAGE_PREFIX.* package"
+                bad=1
+              fi
+            done < <(unzip -p "$package" '*.nuspec' | grep -oE '<dependency id="[^"]+"' | sed -E 's/.*id="([^"]+)"/\1/')
+          done < <(find . -name "$PACKAGE_PREFIX.*.$VERSION.nupkg" -not -path "./.git/*" | sort)
+          if [[ $checked -eq 0 ]]; then
+            echo "::error::The build made no $PACKAGE_PREFIX.*.$VERSION.nupkg package"
+            exit 1
+          fi
+          echo "Checked the dependency ids of $checked packages"
+          exit $bad
         shell: bash
 
       # Trusted publishing: fails here, before anything is published, when nuget.org has no matching policy.

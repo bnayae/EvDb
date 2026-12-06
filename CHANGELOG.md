@@ -3,6 +3,19 @@
 All notable changes to EvDb are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.0.1] - Unreleased
+
+### Fixed
+
+- **`EvDb.Net.*` packages depend on `EvDb.Net.*` ids.** In 5.0.0 they still depended on the unprefixed ids,
+  for example `EvDb.Net.Core` on `EvDb.Abstractions` 5.0.0 and `EvDb.Net.Adapters.Store.EvDbPostgres` on
+  `EvDb.Adapters.Store.EvDbRelational` 5.0.0, which do not exist, so restoring any of them failed with NU1102.
+  - Cause: the release workflow restored without `-p:EvDbPackagePrefix` and built `--no-restore` with it;
+    pack reads the ids of project-reference dependencies from the restore output.
+  - The workflow now passes the prefix to restore and build, and a new step fails the release before anything is
+    pushed when a package depends on an `EvDb.*` id outside the prefix.
+  - Use 5.0.1 or later; 5.0.0 of the `EvDb.Net.*` line cannot be restored.
+
 ## [5.0.0] - Unreleased
 
 Released as a new major version: see Breaking.

@@ -11,7 +11,9 @@
 
 		This is a .targets file, not .props, because it must run after each project file:
 		some projects set PackageId, Authors or RepositoryUrl themselves.
-		A -p: global property also reaches referenced projects, so package dependencies use the new ids too.
+		A -p: global property also reaches referenced projects, so package dependencies use the new ids too,
+		provided restore gets the same property: pack reads the ids of project-reference dependencies from the
+		restore output (obj/project.assets.json). Restore and build with -p:EvDbPackagePrefix, never only one of them.
 	-->
 	<PropertyGroup Condition="'$(EvDbPackagePrefix)' != '' and '$(IsPackable)' == 'true'">
 		<PackageId Condition="'$(PackageId)' == ''">$(AssemblyName)</PackageId>
