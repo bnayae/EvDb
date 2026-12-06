@@ -208,13 +208,31 @@ jobs:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         # https://app.codecov.io/gh/bnayae/Bnaya.Extensions.Common/new
 
-      - name: Push generated package
-        if: ${{ !inputs.dry_run }}
+      # Pushes only the packages this build made for this release: <prefix>.*.<version>.nupkg.
+      # A wildcard over the whole checkout also finds .nupkg files that are not ours, such as the empty.nupkg
+      # test fixture that the EmptyFiles package copies into test output, and nuget.org refuses those (403).
+      # Each push also sends the .snupkg next to the .nupkg. A dry run lists the packages and pushes nothing.
+      - name: Push generated packages
         env:
           # The trusted publishing key when NUGET_USER is set, otherwise the stored secret.
           NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY || secrets.NUGET_API_KEY }}
-        # Quoted so that dotnet, not bash, expands the recursive wildcard.
-        run: dotnet nuget push "./**/*.nupkg" -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json --skip-duplicate
+          VERSION: ${{ steps.version.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          mapfile -t packages < <(find . -name "${PACKAGE_PREFIX:-EvDb}.*.$VERSION.nupkg" -not -path "./.git/*" | sort)
+          if [[ ${#packages[@]} -eq 0 ]]; then
+            echo "::error::The build made no ${PACKAGE_PREFIX:-EvDb}.*.$VERSION.nupkg package"
+            exit 1
+          fi
+          echo "### ${#packages[@]} packages" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- %s\n' "${packages[@]##*/}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$DRY_RUN" == "true" ]]; then
+            printf 'Dry run, would push: %s\n' "${packages[@]}"
+            exit 0
+          fi
+          for package in "${packages[@]}"; do
+            dotnet nuget push "$package" -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json --skip-duplicate
+          done
         shell: bash
 
       - name: Commit changes
