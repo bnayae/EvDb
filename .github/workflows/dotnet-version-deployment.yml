@@ -61,6 +61,7 @@ jobs:
       # Lets the default GITHUB_TOKEN commit and push the version change and its tag.
       contents: write
       # Lets NuGet/login exchange a GitHub OIDC token for a short-lived NuGet API key (trusted publishing).
+      # Every step of this job can then ask for that token, so third-party actions here are pinned to a commit SHA.
       id-token: write
 
     env:
@@ -165,7 +166,7 @@ jobs:
       - name: NuGet login (trusted publishing)
         id: nuget_login
         if: ${{ vars.NUGET_USER != '' }}
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER }}
 
@@ -202,7 +203,7 @@ jobs:
         shell: bash
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@ab904c41d6ece82784817410c45d8b8c02684457 # v3
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         # https://app.codecov.io/gh/bnayae/Bnaya.Extensions.Common/new
@@ -218,7 +219,7 @@ jobs:
 
       - name: Commit changes
         if: ${{ !inputs.dry_run }}
-        uses: stefanzweifel/git-auto-commit-action@v5
+        uses: stefanzweifel/git-auto-commit-action@b863ae1933cb653a53c021fe36dbb774e1fb9403 # v5.2.0
         with:
           commit_user_name: CI/CD
           commit_message: "[skip ci] Increment Version"
