@@ -1,0 +1,63 @@
+name: CodeQL
+
+# Advanced setup, replacing the repository's CodeQL default setup (Settings -> Code security -> CodeQL analysis).
+# Default setup runs as a "dynamic" workflow and ignores "[skip ci]", so it analysed the version commit that
+# dotnet-version-deployment.yml pushes after every merge to main: the same code, analysed twice.
+# Default setup must be disabled: GitHub rejects advanced-setup results while it is enabled.
+#
+# Skipping the version commit:
+#   That commit is pushed with GITHUB_TOKEN, and a push made with GITHUB_TOKEN never starts a workflow. Its message
+#   starts with "[skip ci]", which GitHub honours for push events too. The job-level `if` below is a third guard,
+#   for a version commit pushed with a personal token or a GitHub App token, which would otherwise start a run.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    # Weekly, as default setup did: picks up new queries for code that has not changed.
+    - cron: "27 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          # Buildless C# extraction, as default setup used: no .NET build needed.
+          - language: csharp
+            build-mode: none
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
