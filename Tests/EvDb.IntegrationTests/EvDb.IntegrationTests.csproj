@@ -11,6 +11,7 @@
 
 	<ItemGroup>
 		<Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+		<Content Include="Debezium\connector-postgres.json" CopyToOutputDirectory="PreserveNewest" />
 		<!--<PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />-->
 		<PackageReference Include="Cocona" />
 		<PackageReference Include="FakeItEasy" />

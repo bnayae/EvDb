@@ -1,0 +1,32 @@
+{
+  "name": "evdb-outbox",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "1",
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "evdb",
+    "database.password": "evdb",
+    "database.dbname": "evdb",
+    "plugin.name": "pgoutput",
+    "slot.name": "evdb_outbox",
+    "publication.autocreate.mode": "filtered",
+    "topic.prefix": "evdb",
+    "table.include.list": "public.debezium_outbox",
+    "tombstones.on.delete": "false",
+
+    "transforms": "outbox",
+    "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+    "transforms.outbox.table.field.event.id": "id",
+    "transforms.outbox.table.field.event.key": "stream_id",
+    "transforms.outbox.table.field.event.payload": "payload",
+    "transforms.outbox.route.by.field": "channel",
+    "transforms.outbox.table.fields.additional.placement": "id:header:ce_id,stream_type:header:ce_source,message_type:header:ce_type,stream_id:header:ce_subject,captured_at:header:ce_time,spec_version:header:ce_specversion,serialize_type:header:content-type,traceparent:header:ce_traceparent,baggage:header:baggage,event_type:header:ce_evdbeventtype,channel:header:ce_evdbchannel",
+
+    "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+    "value.converter": "io.debezium.converters.BinaryDataConverter",
+    "value.converter.delegate.converter.type": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.delegate.converter.type.schemas.enable": "false",
+    "header.converter": "org.apache.kafka.connect.storage.StringConverter"
+  }
+}
