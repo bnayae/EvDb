@@ -3,7 +3,122 @@
 All notable changes to EvDb are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [5.1.0] - Unreleased
+## [6.0.0] - Unreleased
+
+### Breaking: CloudEvents compatibility
+
+This release reshapes the outbox and event storage so that an outbox message maps 1:1 to a CloudEvent (id, source, type,
+subject, time, datacontenttype, traceparent, baggage, spec version). Most of the changes are not backward compatible:
+the storage schema changes in every adapter, and applications that read the outbox, the sinks' JSON or the trace context
+need code changes. Read **Upgrading** below before moving an existing store to 6.0.0.
+
+- **The stored trace context is split in two, and `tracestate` is dropped.**
+  - The `telemetry_context` column (events and outbox) is replaced by two nullable columns, `traceparent` (the W3C `traceparent`)
+    and `baggage` (the W3C `baggage` header). MongoDB gets the same two string fields. `tracestate` is no longer stored.
+  - `IEvDbEventMeta` and `IEvDbMessageMeta` expose `TraceParent` and `Baggage` strings instead of `TelemetryContext`;
+    `EvDbMessageRecord` and `EvDbMessage` do the same and add `SpecVersion`.
+  - `EvDbTelemetryContextName`, `SerializeTelemetryContext` and `ToTelemetryContext` are removed. Use the new
+    `EvDbTraceContext` (`TraceParent`, `Baggage`, `ToActivityContext()`, `ToBaggage()`) and the `GetTraceContext()` extensions
+    on `IEvDbEventMeta` and `EvDbMessageRecord`.
+  - **The JSON body of the built-in sinks changes.** The serialized `EvDbMessageRecord` no longer has a `telemetryContext`
+    object; it has `traceParent` and `baggage` string properties and a `specVersion` property. Update consumers of
+    `SendToKafka`, `SendToSNS` and `SendToSQS` messages.
+- **Sinks forward the stored baggage.** The Kafka, SNS and SQS sinks inject the message's stored `baggage` into the outgoing message
+  (it was empty); `traceparent` stays the sink's own publish span. The sinks still use the OpenTelemetry default propagator, so propagation stays a
+  no-op until the OpenTelemetry SDK is configured (unchanged from 5.x).
+- **`serialize_type` is a media type.** The outbox serializer's `SerializerType` must be a media type
+  (`type/subtype`, RFC 6838), because it is stored as-is and can be copied into a CloudEvents `datacontenttype` or a Kafka
+  `content-type` header.
+  - The default JSON serializer now stores `application/json` (it stored `json-default`). `json` (any case) returned by a
+    serializer is still accepted and normalised to `application/json` (`EvDbMediaType.Normalize`).
+  - A custom serializer that returns anything else that is not a valid media type makes `Append` throw. Change such
+    serializers to a media type such as `application/avro` or `application/vnd.my-comp.prefix+json`.
+  - `IEvDbOutboxSerializer.DefaultFormat` is now `application/json`.
+  - MongoDB stores a payload as a BSON document only for JSON media types (`application/json` or any `*+json`); other
+    media types are stored as binary.
+- **`message_type` is wider.** Postgres `VARCHAR(255)` (was `VARCHAR(150)`), SQL Server `VARCHAR(255)` (was `NVARCHAR(100)`;
+  `VARCHAR` rather than `NVARCHAR` because the column is part of the clustered primary key and `NVARCHAR(255)` would exceed
+  SQL Server's 900-byte key limit). The width fits a full CloudEvents type such as `com.my-comp.wallet.deposit`.
+- **New, optional: `[EvDbCloudEvent]` on a stream factory.** It makes the stream's outbox messages CloudEvents-ready:
+  - The stored `message_type` is the full CloudEvents type `{domain}[.{streamType}].{messageType}`, for example
+    `com.my-comp.wallet.deposit`, and the new `spec_version` column holds the spec version (default `1.0`).
+  - Parameters: `domain`; `CloudEventDomainFormatter` (`Keep`, or `Reverse` to turn `my-comp.com` into `com.my-comp`);
+    `TypeBehavior` (`CloudEventTypeBehavior.WithStreamType` by default, or `None` to leave the stream type out); `SpecVersion`.
+  - Streams without the attribute are unchanged: the short message type, and a null `spec_version`.
+  - The generator validates the attribute at compile time (see the diagnostics below). The runtime form is
+    `EvDbCloudEventSettings` (`TypePrefix`, `SpecVersion`).
+  - Every generated outbox class gets a `MessageTypes` class with a `const string` per message type, holding the type as
+    stored. **Filters must use them**: with the attribute, `AddMessageType("deposit")` no longer matches the stored
+    `com.my-comp.wallet.deposit`; use `AddMessageType(WalletOutbox.MessageTypes.Deposit)`.
+  - Sample: `Samples/EvDb.Samples.DebeziumCloudEvents`, stock Debezium turning the outbox into binary-mode CloudEvents on Kafka.
+- **Source generator diagnostic ids are now `EvDb00NN`.** The existing ones are `EvDb0013` to `EvDb0017` (`EvDb0014` is the
+  missing stream type). New: `EvDb0018` invalid `[EvDbCloudEvent]` domain, `EvDb0019` empty spec version, `EvDb0020` stream type
+  that cannot be part of a CloudEvents type (`:` or `/`), `EvDb0021` CloudEvents type longer than 255 characters (all errors),
+  and `EvDb0022` message type that already starts with the domain (warning). Update any `NoWarn` or `.editorconfig`
+  entries that used the old ids.
+- **5.x rows are not readable as-is.** The columns changed, `serialize_type` values are `json-default` instead of a media
+  type, and the telemetry data is in a column that no longer exists. Migrate with the steps below before reading
+  5.x data with 6.0.0.
+
+### Upgrading from 5.x
+
+Stop the writers (and any sink or Debezium reader) first. Names below use `<prefix>` for the storage prefix and `<outbox>`
+for each outbox shard table. New environments get all of this from the 6.0.0 admin scripts.
+
+- **Postgres**, for the events table and for every outbox table:
+
+  ```sql
+  ALTER TABLE <prefix>events
+      DROP COLUMN telemetry_context,
+      ADD COLUMN traceparent VARCHAR(128) NULL,
+      ADD COLUMN baggage TEXT NULL;
+
+  ALTER TABLE <outbox>
+      DROP COLUMN telemetry_context,
+      ADD COLUMN traceparent VARCHAR(128) NULL,
+      ADD COLUMN baggage TEXT NULL,
+      ADD COLUMN spec_version VARCHAR(16) NULL,
+      ALTER COLUMN message_type TYPE VARCHAR(255);
+
+  UPDATE <outbox> SET serialize_type = 'application/json' WHERE serialize_type = 'json-default';
+  ```
+
+- **SQL Server**, for the events table and for every outbox table. `message_type` is part of the primary key, an index and a
+  check constraint, so those are dropped and re-created around the `ALTER COLUMN`. The constraint and index names below are the
+  ones the admin script generates (`<name>` is the table name without its schema); check yours with `sp_helpindex` and
+  `sys.check_constraints`.
+
+  ```sql
+  ALTER TABLE <prefix>events DROP COLUMN telemetry_context;
+  ALTER TABLE <prefix>events ADD traceparent VARCHAR(128) NULL, baggage NVARCHAR(MAX) NULL;
+
+  ALTER TABLE <outbox> DROP COLUMN telemetry_context;
+  ALTER TABLE <outbox> ADD traceparent VARCHAR(128) NULL, baggage NVARCHAR(MAX) NULL, spec_version VARCHAR(16) NULL;
+
+  DROP INDEX IX_<shard>_channel_<prefix-without-schema> ON <outbox>;
+  ALTER TABLE <outbox> DROP CONSTRAINT CK_<name>_message_type_not_empty;
+  ALTER TABLE <outbox> DROP CONSTRAINT PK_<name>;
+  ALTER TABLE <outbox> ALTER COLUMN message_type VARCHAR(255) NOT NULL;
+  ALTER TABLE <outbox> ADD CONSTRAINT PK_<name> PRIMARY KEY (stream_type, stream_id, [offset], channel, message_type);
+  ALTER TABLE <outbox> ADD CONSTRAINT CK_<name>_message_type_not_empty CHECK (LEN(message_type) > 0);
+  CREATE INDEX IX_<shard>_channel_<prefix-without-schema> ON <outbox> (stored_at, channel, message_type, [offset]);
+
+  UPDATE <outbox> SET serialize_type = 'application/json' WHERE serialize_type = 'json-default';
+  ```
+
+  Then drop and re-create the table types and the procedures from the 6.0.0 admin script. Drop the procedures first
+  (`<prefix>InsertEventsBatch_Events`, `<prefix>InsertOutboxBatch_<shard>`), then the types (`<prefix>EventsTableType`,
+  `<prefix>OutboxTableType`), then create the types and procedures again. The types gain `traceparent` and `baggage`
+  (and the outbox type `spec_version`), and `message_type` is `VARCHAR(255)`.
+- **MongoDB** has no schema to alter. Events and outbox documents use the string fields `traceparent` and `baggage`, and
+  outbox documents also `spec_version`. Old `telemetry_context` fields are not read (the stored trace is ignored), and an
+  outbox document whose `serialize_type` is `json-default` is not read as a JSON payload: update it to `application/json`.
+- **Data in `telemetry_context` is not carried over.** If you need the old trace of existing rows, copy it into
+  `traceparent` and `baggage` before dropping the column.
+- **Code:** replace `TelemetryContext` reads with `TraceParent` and `Baggage` (or `GetTraceContext()`), custom outbox
+  serializers must return a media type, outbox filters that match a message type of a `[EvDbCloudEvent]` stream use the
+  generated `MessageTypes`, and consumers of the sinks' JSON read `traceParent` and `baggage`.
+- A store that is still on 5.0 also needs the event `headers` column from the 5.1.0 notes below.
 
 ### Added
 
