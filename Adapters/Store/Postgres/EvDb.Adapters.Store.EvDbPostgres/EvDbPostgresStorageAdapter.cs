@@ -62,8 +62,8 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
             eventTypes[i] = record.EventType;
             capturedBys[i] = record.CapturedBy;
             capturedAts[i] = record.CapturedAt;
-            traceParents[i] = trace.TraceParent;
-            baggages[i] = trace.Baggage;
+            traceParents[i] = NullIfEmpty(trace.TraceParent);
+            baggages[i] = NullIfEmpty(trace.Baggage);
             payloads.Add(record.Payload);
         }
 
@@ -146,8 +146,8 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
             messageTypes[i] = record.MessageType;
             serializationTypes[i] = record.SerializeType;
             channels[i] = record.Channel;
-            traceParents[i] = trace.TraceParent;
-            baggages[i] = trace.Baggage;
+            traceParents[i] = NullIfEmpty(trace.TraceParent);
+            baggages[i] = NullIfEmpty(trace.Baggage);
             payloads.Add(record.Payload);
         }
 
@@ -179,6 +179,11 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
     }
 
     #endregion //  OnStoreOutboxMessagesAsync
+
+    /// <summary>
+    /// An absent trace value is stored as NULL, never as an empty string.
+    /// </summary>
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     #region OnStoreSnapshotAsync
 
