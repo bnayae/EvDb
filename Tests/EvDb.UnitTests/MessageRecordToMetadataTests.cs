@@ -42,6 +42,10 @@ public sealed class MessageRecordToMetadataTests : IDisposable
     public void MessageRecordToMetadata()
     {
         using var activity = TraceSource.StartActivity("test-scope");
+        activity?.AddBaggage("tenant", "acme");
+        EvDbTraceContext trace = EvDbTraceContext.FromActivity(activity);
+        Assert.NotNull(trace.TraceParent);
+        Assert.NotNull(trace.Baggage);
 
         var messageRecord = new EvDbMessageRecord
         {
@@ -55,7 +59,8 @@ public sealed class MessageRecordToMetadataTests : IDisposable
             Payload = Encoding.UTF8.GetBytes("TestPayload"),
             CapturedBy = "TestCapturedBy",
             CapturedAt = DateTimeOffset.UtcNow,
-            TelemetryContext = activity?.SerializeTelemetryContext() ?? EvDbTelemetryContextName.Empty
+            TraceParent = trace.TraceParent,
+            Baggage = trace.Baggage
         };
 
         IEvDbEventMeta meta = messageRecord.GetMetadata();
@@ -68,6 +73,8 @@ public sealed class MessageRecordToMetadataTests : IDisposable
         Assert.Equal(messageRecord.EventType, meta.EventType);
         Assert.Equal(messageRecord.CapturedAt, meta.CapturedAt);
         Assert.Equal(messageRecord.CapturedBy, meta.CapturedBy);
+        Assert.Equal(messageRecord.TraceParent, meta.TraceParent);
+        Assert.Equal(messageRecord.Baggage, meta.Baggage);
     }
 
 
@@ -75,6 +82,10 @@ public sealed class MessageRecordToMetadataTests : IDisposable
     public void BsonMessageRecordToMetadata()
     {
         using var activity = TraceSource.StartActivity("test-scope");
+        activity?.AddBaggage("tenant", "acme");
+        EvDbTraceContext trace = EvDbTraceContext.FromActivity(activity);
+        Assert.NotNull(trace.TraceParent);
+        Assert.NotNull(trace.Baggage);
 
         var messageRecord = new EvDbMessageRecord
         {
@@ -88,7 +99,8 @@ public sealed class MessageRecordToMetadataTests : IDisposable
             Payload = Encoding.UTF8.GetBytes("TestPayload"),
             CapturedBy = "TestCapturedBy",
             CapturedAt = DateTimeOffset.UtcNow,
-            TelemetryContext = activity?.SerializeTelemetryContext() ?? EvDbTelemetryContextName.Empty
+            TraceParent = trace.TraceParent,
+            Baggage = trace.Baggage
         };
 
         var doc = messageRecord.EvDbToBsonDocument("shard");
@@ -104,7 +116,7 @@ public sealed class MessageRecordToMetadataTests : IDisposable
         Assert.Equal(messageRecord.EventType, meta.EventType);
         Assert.Equal(messageRecord.Channel, meta.Channel);
         Assert.Equal(messageRecord.CapturedBy, meta.CapturedBy);
-        messageRecord.AssertTelemetryContextEquals(meta);
+        messageRecord.AssertTraceEquals(meta);
     }
 
     [Fact]
@@ -143,8 +155,39 @@ public sealed class MessageRecordToMetadataTests : IDisposable
         Assert.Equal(messageRecord.CapturedBy, meta.CapturedBy);
         Assert.NotNull(messageRecord.StoredAt);
 
-        EvDbTelemetryContextName currentOtelBuffer = Activity.Current?.SerializeTelemetryContext() ?? EvDbTelemetryContextName.Empty;
-        meta.AssertTelemetryContextEquals(currentOtelBuffer);
+        EvDbTraceContext current = EvDbTraceContext.FromActivity(Activity.Current);
+        Assert.NotNull(current.TraceParent);
+        meta.AssertTraceEquals(current);
+        activity.Stop();
+    }
+
+    [Fact]
+    public void BsonMessageRecordWithoutActivity_OmitsTraceFields()
+    {
+        Activity.Current = null;
+
+        var messageRecord = new EvDbMessageRecord
+        {
+            StreamType = "TestDomain:TestPartition",
+            StreamId = "TestStreamId",
+            Offset = 1,
+            EventType = "TestEventType",
+            Channel = "TestChannel",
+            MessageType = "TestMessageType",
+            SerializeType = "TestSerializeType",
+            Payload = Encoding.UTF8.GetBytes("TestPayload"),
+            CapturedBy = "TestCapturedBy",
+            CapturedAt = DateTimeOffset.UtcNow,
+        };
+
+        var doc = messageRecord.EvDbToBsonDocument("shard");
+
+        Assert.False(doc.Contains(Fields.Message.TraceParent));
+        Assert.False(doc.Contains(Fields.Message.Baggage));
+
+        EvDbMessageRecord read = doc.ToMessageRecord();
+        Assert.Null(read.TraceParent);
+        Assert.Null(read.Baggage);
     }
 
     public void Dispose()

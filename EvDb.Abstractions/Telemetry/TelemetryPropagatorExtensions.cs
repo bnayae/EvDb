@@ -1,97 +1,26 @@
-﻿using OpenTelemetry;
+﻿using EvDb.Core.Adapters;
 using OpenTelemetry.Context.Propagation;
-using System.Buffers;
 using System.Diagnostics;
-using System.Text.Json;
 
 namespace EvDb.Core;
 
 public static class TelemetryPropagatorExtensions
 {
-    private static readonly TextMapPropagator Propagator = Propagators.DefaultTextMapPropagator;
-
-    #region SerializeTelemetryContext
+    #region GetTraceContext
 
     /// <summary>
-    /// Extract context from Activity into Json
+    /// The W3C trace context (traceparent and baggage) stored with the event.
     /// </summary>
-    /// <param name="activity"></param>
-    /// <param name="propagator"></param>
-    /// <returns></returns>
-    public static EvDbTelemetryContextName SerializeTelemetryContext(this Activity activity, TextMapPropagator? propagator = null)
-    {
-        if (activity.Context == default)
-            return EvDbTelemetryContextName.Empty;
-
-        propagator = propagator ?? Propagator;
-
-        // Use ArrayBufferWriter from System.Buffers for better memory efficiency
-        ArrayBufferWriter<byte> bufferWriter = new();
-        using var writer = new Utf8JsonWriter(bufferWriter);
-
-        Baggage baggage = Baggage.Current;
-        if (activity.Baggage.Any())
-        {
-            Dictionary<string, string> baggageItems = activity.Baggage
-                                                        .Select(kvp => KeyValuePair.Create(kvp.Key, kvp.Value ?? string.Empty))
-                                                        .ToDictionary();
-            baggage = Baggage.Create(baggageItems);
-        }
-
-        writer.WriteStartObject();
-
-        // Inject context directly
-        propagator.Inject(
-            new PropagationContext(activity.Context, baggage),
-            writer,
-            (w, key, value) => w.WriteString(key, value));
-
-        writer.WriteEndObject();
-        writer.Flush();
-
-        // Return the written data as a byte array
-        var span = bufferWriter.WrittenSpan;
-        var result = EvDbTelemetryContextName.FromSpan(span);
-        return result;
-    }
-
-    #endregion //  SerializeTelemetryContext
-
-    #region ToTelemetryContext
+    public static EvDbTraceContext GetTraceContext(this IEvDbEventMeta meta)
+        => new EvDbTraceContext(meta.TraceParent, meta.Baggage);
 
     /// <summary>
-    /// Extract EvDbTelemetryContextName into OTEL context
+    /// The W3C trace context (traceparent and baggage) stored with the message.
     /// </summary>
-    /// <param name="contextData"></param>
-    /// <param name="propagator"></param>
-    /// <returns></returns>
-    public static ActivityContext ToTelemetryContext(this EvDbTelemetryContextName contextData, TextMapPropagator? propagator = null)
-    {
-        if (contextData == EvDbTelemetryContextName.Empty || contextData.Length == 0)
-            return default;
+    public static EvDbTraceContext GetTraceContext(this EvDbMessageRecord message)
+        => new EvDbTraceContext(message.TraceParent, message.Baggage);
 
-        propagator = propagator ?? Propagator;
-
-        // Use a local function for the extraction delegate to improve readability and performance
-        static IEnumerable<string>? ExtractValue(JsonElement carrier, string key)
-        {
-            // Fast path check
-            if (!carrier.TryGetProperty(key, out var prop) || prop.ValueKind != JsonValueKind.String)
-                return null;
-
-            string? value = prop.GetString();
-            return string.IsNullOrEmpty(value) ? null : new[] { value };
-        }
-
-        var json = contextData.ToJson();
-
-        // Extract the propagation context with the optimized delegate
-        var propagationContext = propagator.Extract(default, json, ExtractValue);
-
-        return propagationContext.ActivityContext;
-    }
-
-    #endregion //  ToTelemetryContex
+    #endregion //  GetTraceContext
 
     #region ToOutgoingPropagationContext
 

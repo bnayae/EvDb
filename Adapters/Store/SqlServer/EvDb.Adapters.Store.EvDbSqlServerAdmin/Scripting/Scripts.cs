@@ -73,7 +73,8 @@ internal static class Scripts
                 {{Fields.Event.EventType}} NVARCHAR({{DEFAULT_TEXT_LIMIT}}) NOT NULL,
                 {{Fields.Event.CapturedBy}} NVARCHAR({{DEFAULT_TEXT_LIMIT}}) NOT NULL,
                 {{Fields.Event.CapturedAt}} datetimeoffset NOT NULL,
-                {{Fields.Event.TelemetryContext}} VARBINARY(2000) NULL,
+                {{Fields.Event.TraceParent}} VARCHAR(128) NULL,
+                {{Fields.Event.Baggage}} NVARCHAR(MAX) NULL,
                 {{Fields.Event.Payload}} VARBINARY(4000) NOT NULL,
                 {{Fields.Event.Headers}} NVARCHAR(MAX) NULL
             );
@@ -99,7 +100,8 @@ internal static class Scripts
                         {Fields.Event.EventType},
                         {Fields.Event.CapturedBy},
                         {Fields.Event.CapturedAt},
-                        {Fields.Event.TelemetryContext},
+                        {Fields.Event.TraceParent},
+                        {Fields.Event.Baggage},
                         {Fields.Event.Payload},
                         {Fields.Event.Headers}
                     )
@@ -110,7 +112,8 @@ internal static class Scripts
                             {Fields.Event.EventType},
                             {Fields.Event.CapturedBy},
                             {Fields.Event.CapturedAt},
-                            {Fields.Event.TelemetryContext},
+                            {Fields.Event.TraceParent},
+                            {Fields.Event.Baggage},
                             {Fields.Event.Payload},
                             {Fields.Event.Headers}
                         FROM @Records
@@ -134,7 +137,8 @@ internal static class Scripts
                 {Fields.Event.CapturedBy} NVARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Event.CapturedAt} datetimeoffset NOT NULL,
                 {Fields.Event.StoredAt} datetimeoffset DEFAULT SYSDATETIMEOFFSET() NOT NULL,
-                {Fields.Event.TelemetryContext} VARBINARY(2000) NULL,
+                {Fields.Event.TraceParent} VARCHAR(128) NULL,
+                {Fields.Event.Baggage} NVARCHAR(MAX) NULL,
                 {Fields.Event.Payload} VARBINARY(4000) NOT NULL,
                 {Fields.Event.Headers} NVARCHAR(MAX) NULL,
     
@@ -181,7 +185,8 @@ internal static class Scripts
                 {{Fields.Message.SerializeType}} NVARCHAR({{DEFAULT_TEXT_LIMIT}}) NOT NULL,
                 {{Fields.Message.CapturedBy}} NVARCHAR({{DEFAULT_TEXT_LIMIT}}) NOT NULL,
                 {{Fields.Message.CapturedAt}} datetimeoffset NOT NULL,
-                {{Fields.Message.TelemetryContext}} VARBINARY(2000) NULL,
+                {{Fields.Message.TraceParent}} VARCHAR(128) NULL,
+                {{Fields.Message.Baggage}} NVARCHAR(MAX) NULL,
                 {{Fields.Message.Payload}} VARBINARY(4000) NOT NULL
             );
         """;
@@ -207,7 +212,8 @@ internal static class Scripts
                 {Fields.Message.CapturedBy} NVARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Message.CapturedAt} datetimeoffset NOT NULL,
                 {Fields.Message.StoredAt} datetimeoffset DEFAULT SYSDATETIMEOFFSET() NOT NULL,
-                {Fields.Message.TelemetryContext} VARBINARY(2000) NULL,
+                {Fields.Message.TraceParent} VARCHAR(128) NULL,
+                {Fields.Message.Baggage} NVARCHAR(MAX) NULL,
                 {Fields.Message.Payload} VARBINARY(4000) NOT NULL,
             
                 CONSTRAINT PK_{tblInitialWithoutSchema}{t} PRIMARY KEY (
@@ -256,7 +262,8 @@ internal static class Scripts
                         {Fields.Message.SerializeType},
                         {Fields.Message.CapturedBy},
                         {Fields.Message.CapturedAt},
-                        {Fields.Message.TelemetryContext},
+                        {Fields.Message.TraceParent},
+                        {Fields.Message.Baggage},
                         {Fields.Message.Payload}
                     )
                     SELECT  {Fields.Message.Id},
@@ -269,7 +276,8 @@ internal static class Scripts
                             {Fields.Message.SerializeType},
                             {Fields.Message.CapturedBy},
                             {Fields.Message.CapturedAt},
-                            {Fields.Message.TelemetryContext},
+                            {Fields.Message.TraceParent},
+                            {Fields.Message.Baggage},
                             {Fields.Message.Payload}
                         FROM @{t}Records
                 END;

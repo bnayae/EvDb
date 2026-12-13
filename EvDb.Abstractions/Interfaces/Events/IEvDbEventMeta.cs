@@ -25,10 +25,16 @@ public interface IEvDbEventMeta
     string CapturedBy { get; }
 
     /// <summary>
-    /// Json format of the Trace (Open Telemetry) propagated context at the persistent time.
-    /// The value will be null if the Trace is null when persisting the record or before persistent.
+    /// W3C <c>traceparent</c> of the trace that was current when the event was persisted.
+    /// Null when there was no trace, or before the event is persisted.
     /// </summary>
-    public EvDbTelemetryContextName TelemetryContext { get; init; }
+    string? TraceParent { get; init; }
+
+    /// <summary>
+    /// W3C <c>baggage</c> header value that was current when the event was persisted.
+    /// Null when there was no baggage, or before the event is persisted.
+    /// </summary>
+    string? Baggage { get; init; }
 
     /// <summary>
     /// Application headers stamped when the event was appended
