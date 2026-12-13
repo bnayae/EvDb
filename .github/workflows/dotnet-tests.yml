@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [ "main" ]
 
+# The tests only check out and build: the token needs read access to the repository and nothing else.
+permissions:
+  contents: read
+
 jobs:
 
   test:

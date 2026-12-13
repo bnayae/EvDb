@@ -22,6 +22,6 @@ public class DemoController : ControllerBase
     public async Task PostAsync([FromBody] DemoOptions options)
     {
         await _channel.Writer.WriteAsync(options);
-        _logger.LogInformation("Schedule: {options}", options);
+        _logger.LogInformation("Schedule: {Id}", options.Id);
     }
 }
