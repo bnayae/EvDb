@@ -71,7 +71,7 @@ public abstract class EvDbOutboxContextBase : IEvDbOutboxProducerGeneric
 
         if (serializers.Length > 0)
             serializer = serializers[0];
-        string serializerType = serializer?.SerializerType ?? IEvDbOutboxSerializer.DefaultFormat;
+        string serializerType = EvDbMediaType.Normalize(serializer?.SerializerType ?? IEvDbOutboxSerializer.DefaultFormat, serializer?.GetType());
 
         #region byte[] buffer =  serializer?.Serialize(...) ?? JsonSerializer.SerializeToUtf8Bytes(...)
 

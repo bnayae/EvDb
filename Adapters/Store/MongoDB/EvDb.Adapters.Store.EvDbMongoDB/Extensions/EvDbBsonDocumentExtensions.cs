@@ -363,7 +363,7 @@ public static class EvDbBsonDocumentExtensions
     /// <returns>Byte[] that can be deserialize using System.Text.Json</returns>
     private static byte[] NormalizePayload(this BsonDocument payload, string serializaionType)
     {
-        if (serializaionType != IEvDbOutboxSerializer.DefaultFormat)
+        if (!EvDbMediaType.IsJson(serializaionType))
         {
             BsonPayload obj = BsonSerializer.Deserialize<BsonPayload>(payload);
             return obj.Payload;
@@ -382,7 +382,7 @@ public static class EvDbBsonDocumentExtensions
     private static BsonDocument GetOutboxPayload(string serializeType, byte[] payload)
     {
         BsonDocument doc;
-        if (serializeType == IEvDbOutboxSerializer.DefaultFormat)
+        if (EvDbMediaType.IsJson(serializeType))
         {
             string json = Encoding.UTF8.GetString(payload);
             doc = BsonDocument.Parse(json);

@@ -6,7 +6,7 @@ namespace EvDb.UnitTests;
 
 internal class AvroSerializer : IEvDbOutboxSerializer
 {
-    string IEvDbOutboxSerializer.SerializerType { get; } = "Prefix";
+    string IEvDbOutboxSerializer.SerializerType { get; } = "application/avro";
 
     byte[] IEvDbOutboxSerializer.Serialize<T>(EvDbChannelName channel, EvDbShardName shardName, T payload)
     {
