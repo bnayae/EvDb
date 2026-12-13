@@ -1,0 +1,8 @@
+{
+  "name": "evdb-cloudevents",
+  "version": "0.1.0",
+  "description": "Map EvDb outbox messages to CloudEvents (v1.0.2 baseline) and configure Kafka, HTTP or Debezium transports.",
+  "author": { "name": "EvDb" },
+  "repository": "https://github.com/bnayae/EvDb",
+  "keywords": ["evdb", "cloudevents", "event-sourcing", "outbox", "kafka", "debezium"]
+}
