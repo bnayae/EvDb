@@ -92,5 +92,18 @@ public static class TelemetryPropagatorExtensions
     }
 
     #endregion //  ToTelemetryContex
-}
 
+    #region ToOutgoingPropagationContext
+
+    /// <summary>
+    /// Build the context for an outgoing message: the publish activity's span
+    /// with the baggage that was stored at append time.
+    /// </summary>
+    public static PropagationContext ToOutgoingPropagationContext(this EvDbTraceContext stored, Activity? publishActivity)
+    {
+        ActivityContext context = publishActivity?.Context ?? default;
+        return new PropagationContext(context, stored.ToBaggage());
+    }
+
+    #endregion //  ToOutgoingPropagationContext
+}
