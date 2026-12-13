@@ -2,10 +2,14 @@
 
 public interface IEvDbOutboxSerializer
 {
-    static string DefaultFormat { get; } = "json-default";
+    /// <summary>Media type of the default (System.Text.Json) serialization.</summary>
+    static string DefaultFormat { get; } = "application/json";
 
     /// <summary>
-    /// Gets the serializer name.
+    /// Gets the media type of the serialized payload (e.g. <c>application/avro</c>).
+    /// It is stored in <c>serialize_type</c> and can be used as the CloudEvents
+    /// <c>datacontenttype</c> / Kafka <c>content-type</c>.
+    /// <c>json</c> (any case) is also accepted and normalized to <c>application/json</c>.
     /// </summary>
     string SerializerType { get; }
 

@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [ "main" ]
 
+# The tests only check out and build: the token needs read access to the repository and nothing else.
+permissions:
+  contents: read
+
 jobs:
 
   test:
@@ -176,3 +180,12 @@ jobs:
     - name: Execute MongoDB Integration tests (otel)
       run: dotnet test ./Tests/EvDb.IntegrationTests/EvDb.IntegrationTests.csproj --filter "DB=MongoDB:otel&Kind!=Integration:stress" --no-build --no-restore -c ${{ matrix.configuration }}
 
+
+    # CloudEvents outbox / trace-split / sink baggage tests carry no DB= trait, so the DB steps above skip them.
+    # Safe in one step: the "otel" xunit collection disables parallelization.
+    - name: Execute CloudEvents outbox, trace split and sink baggage tests
+      run: dotnet test ./Tests/EvDb.IntegrationTests/EvDb.IntegrationTests.csproj --filter "FullyQualifiedName~CloudEventOutboxTests|FullyQualifiedName~TraceSplitTests|FullyQualifiedName~SinkBaggage" --no-build --no-restore -c ${{ matrix.configuration }}
+
+    # Debezium end-to-end: Testcontainers starts its own Postgres, Kafka and Debezium Connect (Docker is available on the runner).
+    - name: Execute Debezium CloudEvents tests
+      run: dotnet test ./Tests/EvDb.IntegrationTests/EvDb.IntegrationTests.csproj --filter "Category=Debezium" --no-build --no-restore -c ${{ matrix.configuration }}

@@ -5,38 +5,31 @@ namespace EvDb.Core.Tests;
 
 public static class EqualityHelpers
 {
-    public static void AssertTelemetryContextEquals(
+    public static void AssertTraceEquals(
         this EvDbMessageRecord messageRecord,
         Activity? expected)
     {
-        messageRecord.TelemetryContext.AssertJsonEquals(
-            expected?.SerializeTelemetryContext() ?? EvDbTelemetryContextName.Empty);
-    }
-    public static void AssertTelemetryContextEquals(
-        this EvDbMessageRecord messageRecord,
-        EvDbTelemetryContextName expected)
-    {
-        messageRecord.TelemetryContext.AssertJsonEquals(expected);
+        messageRecord.AssertTraceEquals(EvDbTraceContext.FromActivity(expected));
     }
 
-    public static void AssertOtelEqualsContext(
+    public static void AssertTraceEquals(
+        this EvDbMessageRecord messageRecord,
+        EvDbTraceContext expected)
+    {
+        Assert.Equal(expected.TraceParent, messageRecord.TraceParent);
+        Assert.Equal(expected.Baggage, messageRecord.Baggage);
+    }
+
+    public static void AssertTraceEquals(
         this EvDbMessageRecord messageRecord,
         EvDbMessageRecord expected)
     {
-        messageRecord.TelemetryContext.AssertJsonEquals(expected.TelemetryContext);
-    }
-
-    public static void AssertTelemetryContextEquals(
-        this Activity? activity,
-        EvDbTelemetryContextName expected)
-    {
-        EvDbTelemetryContextName value = activity?.SerializeTelemetryContext() ?? EvDbTelemetryContextName.Empty;
-        value.AssertJsonEquals(expected);
+        messageRecord.AssertTraceEquals(expected.GetTraceContext());
     }
 
     /// <summary>
-    /// Asserts that the stored telemetry context belongs to the caller's trace: same trace id as
-    /// <paramref name="expected"/>.
+    /// Asserts that the stored trace context belongs to the caller's trace: same trace id as
+    /// <paramref name="expected"/>, and that the stored baggage carries the caller's baggage items.
     /// The span id is deliberately not compared. When something listens to EvDb's own trace source
     /// (e.g. AddEvDbInstrumentation() in production, or another test's listener), the stored
     /// context is EvDb's child span (EvDb.StoreToOutbox), not the caller's span. Both are correct.
@@ -45,16 +38,15 @@ public static class EqualityHelpers
         this EvDbMessageRecord messageRecord,
         Activity expected)
     {
-        ActivityContext stored = messageRecord.TelemetryContext.ToTelemetryContext();
+        EvDbTraceContext storedTrace = messageRecord.GetTraceContext();
+        ActivityContext stored = storedTrace.ToActivityContext();
         Assert.NotEqual(default, stored.TraceId);
         Assert.Equal(expected.TraceId, stored.TraceId);
-    }
 
-    public static void AssertJsonEquals(
-        this EvDbTelemetryContextName otelContext,
-        EvDbTelemetryContextName expected)
-    {
-        bool isEquals = otelContext.JsonEquals(expected);
-        Assert.True(isEquals, "OTEL Equality");
+        OpenTelemetry.Baggage storedBaggage = storedTrace.ToBaggage();
+        foreach (var (key, value) in expected.Baggage)
+        {
+            Assert.Equal(value, storedBaggage.GetBaggage(key));
+        }
     }
 }

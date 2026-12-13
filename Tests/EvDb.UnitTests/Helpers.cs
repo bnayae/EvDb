@@ -5,39 +5,39 @@ namespace EvDb.UnitTests;
 
 public static class Helpers
 {
-    public static void AssertTelemetryContextEquals(
+    public static void AssertTraceEquals(
         this EvDbMessageRecord messageRecord,
-        EvDbTelemetryContextName expected)
+        EvDbTraceContext expected)
     {
-        messageRecord.TelemetryContext.AssertJsonEquals(expected);
+        messageRecord.GetTraceContext().AssertTraceEquals(expected);
     }
 
-    public static void AssertTelemetryContextEquals(
+    public static void AssertTraceEquals(
         this EvDbMessageRecord messageRecord,
         EvDbMessageRecord expected)
     {
-        messageRecord.TelemetryContext.AssertJsonEquals(expected.TelemetryContext);
+        messageRecord.GetTraceContext().AssertTraceEquals(expected.GetTraceContext());
     }
 
-    public static void AssertTelemetryContextEquals(
+    public static void AssertTraceEquals(
         this EvDbMessageRecord messageRecord,
         IEvDbMessageMeta expected)
     {
-        messageRecord.TelemetryContext.AssertJsonEquals(expected.TelemetryContext);
+        messageRecord.GetTraceContext().AssertTraceEquals(expected.GetTraceContext());
     }
 
-    public static void AssertTelemetryContextEquals(
-        this IEvDbMessageMeta messageRecord,
-        EvDbTelemetryContextName expected)
+    public static void AssertTraceEquals(
+        this IEvDbMessageMeta meta,
+        EvDbTraceContext expected)
     {
-        messageRecord.TelemetryContext.AssertJsonEquals(expected);
+        meta.GetTraceContext().AssertTraceEquals(expected);
     }
 
-    public static void AssertJsonEquals(
-        this EvDbTelemetryContextName otelContext,
-        EvDbTelemetryContextName expected)
+    public static void AssertTraceEquals(
+        this EvDbTraceContext actual,
+        EvDbTraceContext expected)
     {
-        bool isEquals = otelContext.JsonEquals(expected);
-        Assert.True(isEquals);
+        Assert.Equal(expected.TraceParent, actual.TraceParent);
+        Assert.Equal(expected.Baggage, actual.Baggage);
     }
 }

@@ -22,4 +22,24 @@ public enum EvDbErrorsNumbers
     /// The no tables defined
     /// </summary>
     NoTablesDefined = 17,
+    /// <summary>
+    /// The domain of [EvDbCloudEvent] doesn't fit the message-type alphabet
+    /// </summary>
+    InvalidCloudEventDomain = 18,
+    /// <summary>
+    /// The spec version of [EvDbCloudEvent] is empty
+    /// </summary>
+    EmptyCloudEventSpecVersion = 19,
+    /// <summary>
+    /// The stream type is part of the CloudEvents type but doesn't fit the message-type alphabet
+    /// </summary>
+    StreamTypeNotValidInCloudEventType = 20,
+    /// <summary>
+    /// The CloudEvents type of a message is longer than 255 characters
+    /// </summary>
+    CloudEventTypeTooLong = 21,
+    /// <summary>
+    /// A message type already starts with the CloudEvents prefix (warning)
+    /// </summary>
+    CloudEventDoublePrefix = 22,
 }

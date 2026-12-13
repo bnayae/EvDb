@@ -62,10 +62,22 @@ public struct EvDbMessageRecord
     public DateTimeOffset CapturedAt { get; init; }
 
     /// <summary>
-    /// Json format of the Trace (Open Telemetry) propagated context at the persistent time.
-    /// The value will be null if the Trace is null when persisting the record or before persistent.
+    /// W3C <c>traceparent</c> of the trace that was current when the record was persisted.
+    /// Null when there was no trace, or before the record is persisted.
     /// </summary>
-    public EvDbTelemetryContextName TelemetryContext { get; init; }
+    public string? TraceParent { get; init; }
+
+    /// <summary>
+    /// W3C <c>baggage</c> header value that was current when the record was persisted.
+    /// Null when there was no baggage, or before the record is persisted.
+    /// </summary>
+    public string? Baggage { get; init; }
+
+    /// <summary>
+    /// CloudEvents spec version (e.g. <c>1.0</c>) of a CloudEvents stream's message.
+    /// Null when the stream is not a CloudEvents stream.
+    /// </summary>
+    public string? SpecVersion { get; init; }
 
     /// <summary>
     /// The time when it persist into the storage
@@ -89,7 +101,9 @@ public struct EvDbMessageRecord
             Payload = m.Payload,
             CapturedBy = m.CapturedBy,
             CapturedAt = m.CapturedAt,
-            TelemetryContext = m.TelemetryContext
+            TraceParent = m.TraceParent,
+            Baggage = m.Baggage,
+            SpecVersion = m.SpecVersion
         };
         return result;
     }
@@ -108,7 +122,9 @@ public struct EvDbMessageRecord
             Payload = m.Payload,
             CapturedBy = m.CapturedBy,
             CapturedAt = m.CapturedAt,
-            TelemetryContext = m.TelemetryContext,
+            TraceParent = m.TraceParent,
+            Baggage = m.Baggage,
+            SpecVersion = m.SpecVersion,
             StoredAt = m.StoredAt
         };
         return result;
@@ -134,7 +150,8 @@ public struct EvDbMessageRecord
                                          StoredAt,
                                          CapturedBy)
         {
-            TelemetryContext = TelemetryContext
+            TraceParent = TraceParent,
+            Baggage = Baggage
         };
         return result;
     }
@@ -152,10 +169,16 @@ public struct EvDbMessageRecord
                                                   string CapturedBy) : IEvDbMessageMeta
     {
         /// <summary>
-        /// Json format of the Trace (Open Telemetry) propagated context at the persistent time.
-        /// The value will be null if the Trace is null when persisting the record or before persistent.
+        /// W3C <c>traceparent</c> of the trace that was current when the record was persisted.
+        /// Null when there was no trace, or before the record is persisted.
         /// </summary>
-        public EvDbTelemetryContextName TelemetryContext { get; init; }
+        public string? TraceParent { get; init; }
+
+        /// <summary>
+        /// W3C <c>baggage</c> header value that was current when the record was persisted.
+        /// Null when there was no baggage, or before the record is persisted.
+        /// </summary>
+        public string? Baggage { get; init; }
 
         /// <summary>
         /// Outbox messages do not persist event headers; always empty.

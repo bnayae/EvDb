@@ -94,10 +94,13 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
         if (events.Count == 0)
             return StreamStoreAffected.Empty;
 
-        EvDbTelemetryContextName otel = Activity.Current?.SerializeTelemetryContext() ?? EvDbTelemetryContextName.Empty;
-        events = events.Select(e => e with { TelemetryContext = otel })
+        EvDbTraceContext trace = EvDbTraceContext.FromActivity(Activity.Current);
+        // An absent trace value is stored as null, never as an empty string.
+        string? traceParent = string.IsNullOrEmpty(trace.TraceParent) ? null : trace.TraceParent;
+        string? baggage = string.IsNullOrEmpty(trace.Baggage) ? null : trace.Baggage;
+        events = events.Select(e => e with { TraceParent = traceParent, Baggage = baggage })
                        .ToImmutableList();
-        messages = messages.Select(e => e with { TelemetryContext = otel })
+        messages = messages.Select(e => e with { TraceParent = traceParent, Baggage = baggage })
                        .ToImmutableList();
         EvDbEvent firstEvent = events.FirstOrDefault();
         EvDbStreamCursor cursor = firstEvent.StreamCursor;

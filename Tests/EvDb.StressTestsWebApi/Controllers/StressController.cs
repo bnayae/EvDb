@@ -22,6 +22,14 @@ public class StressController : ControllerBase
     public async Task PostAsync([FromBody] StressOptions options)
     {
         await _channel.Writer.WriteAsync(options);
-        _logger.LogInformation("Schedule: {options}", options);
+        // StreamPrefix comes from the request body: strip line breaks so it cannot forge a log line.
+        string streamPrefix = options.StreamPrefix.Replace("\r", string.Empty).Replace("\n", string.Empty);
+        _logger.LogInformation(
+            "Schedule: {WriteCycleCount} cycles, {StreamsCount} streams, {DegreeOfParallelismPerStream} parallel per stream, batch {BatchSize}, prefix {StreamPrefix}",
+            options.WriteCycleCount,
+            options.StreamsCount,
+            options.DegreeOfParallelismPerStream,
+            options.BatchSize,
+            streamPrefix);
     }
 }

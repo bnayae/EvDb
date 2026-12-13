@@ -1,0 +1,16 @@
+{
+  "name": "evdb",
+  "owner": {
+    "name": "EvDb"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for the EvDb event-sourcing framework."
+  },
+  "plugins": [
+    {
+      "name": "evdb-cloudevents",
+      "source": "./plugins/evdb-cloudevents",
+      "description": "CloudEvents mapping and transport configuration for EvDb outbox messages."
+    }
+  ]
+}

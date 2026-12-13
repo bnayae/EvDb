@@ -8,7 +8,7 @@ namespace EvDb.UnitTests;
 
 internal class PrefixSerializer : IEvDbOutboxSerializer
 {
-    string IEvDbOutboxSerializer.SerializerType { get; } = "Prefix";
+    string IEvDbOutboxSerializer.SerializerType { get; } = "application/vnd.evdb.prefix";
 
     byte[] IEvDbOutboxSerializer.Serialize<T>(EvDbChannelName channel, EvDbShardName shardName, T payload)
     {

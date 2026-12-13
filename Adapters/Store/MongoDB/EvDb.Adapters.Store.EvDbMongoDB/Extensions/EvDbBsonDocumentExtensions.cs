@@ -77,6 +77,8 @@ public static class EvDbBsonDocumentExtensions
 
         return new EvDbEvent(eventType, capturedAt, capturedBy, cursor, payload)
         {
+            TraceParent = doc.GetOptionalString(Event.TraceParent),
+            Baggage = doc.GetOptionalString(Event.Baggage),
             StoredAt = storedAt,
             Headers = headers,
         };
@@ -111,21 +113,13 @@ public static class EvDbBsonDocumentExtensions
         var serializeType = doc.GetValue(Message.SerializeType).AsString;
         var meaageType = doc.GetValue(Message.MessageType).AsString;
 
-        var otelBson = doc.GetValue(Message.TelemetryContext);
-        byte[]? otelContext = null;
-        if (otelBson.IsBsonDocument)
-        {
-            var otlDoc = otelBson.AsBsonDocument;
-            string jsonString = otlDoc.ToJson();
-            otelContext = Encoding.UTF8.GetBytes(jsonString);
-        }
+        string? traceParent = doc.GetOptionalString(Message.TraceParent);
+        string? baggage = doc.GetOptionalString(Message.Baggage);
+        string? specVersion = doc.GetOptionalString(Message.SpecVersion);
 
         var payloadDoc = doc.GetValue(Message.Payload).AsBsonDocument;
         var payload = payloadDoc.NormalizePayload(serializeType);
 
-        EvDbTelemetryContextName telemetryContext = otelContext == null
-                                    ? EvDbTelemetryContextName.Empty
-                                    : EvDbTelemetryContextName.FromArray(otelContext);
         var result = new EvDbMessageRecord
         {
             Id = id,
@@ -138,7 +132,9 @@ public static class EvDbBsonDocumentExtensions
             SerializeType = serializeType,
             CapturedAt = capturedAt,
             CapturedBy = capturedBy,
-            TelemetryContext = telemetryContext,
+            TraceParent = traceParent,
+            Baggage = baggage,
+            SpecVersion = specVersion,
             Payload = payload,
             StoredAt = storedAt
         };
@@ -164,21 +160,13 @@ public static class EvDbBsonDocumentExtensions
         var serializeType = doc.GetValue(Message.SerializeType).AsString;
         var meaageType = doc.GetValue(Message.MessageType).AsString;
 
-        var otelBson = doc.GetValue(Message.TelemetryContext);
-        byte[]? otelContext = null;
-        if (otelBson.IsBsonDocument)
-        {
-            var otlDoc = otelBson.AsBsonDocument;
-            string jsonString = otlDoc.ToJson();
-            otelContext = Encoding.UTF8.GetBytes(jsonString);
-        }
+        string? traceParent = doc.GetOptionalString(Message.TraceParent);
+        string? baggage = doc.GetOptionalString(Message.Baggage);
+        string? specVersion = doc.GetOptionalString(Message.SpecVersion);
 
         var payloadDoc = doc.GetValue(Message.Payload).AsBsonDocument;
         var payload = payloadDoc.NormalizePayload(serializeType);
 
-        EvDbTelemetryContextName telemetryContext = otelContext == null
-                                    ? EvDbTelemetryContextName.Empty
-                                    : EvDbTelemetryContextName.FromArray(otelContext);
         var cursor = new EvDbStreamCursor(streamType, streamId, offset);
         var result = new EvDbMessage
         {
@@ -190,7 +178,9 @@ public static class EvDbBsonDocumentExtensions
             SerializeType = serializeType,
             CapturedAt = capturedAt,
             CapturedBy = capturedBy,
-            TelemetryContext = telemetryContext,
+            TraceParent = traceParent,
+            Baggage = baggage,
+            SpecVersion = specVersion,
             Payload = payload,
             StoredAt = storedAt
         };
@@ -264,29 +254,25 @@ public static class EvDbBsonDocumentExtensions
         string json = Encoding.UTF8.GetString(rec.Payload);
         BsonDocument payload = BsonDocument.Parse(json);
 
-        var activity = Activity.Current;
-        var otelContext = activity?.SerializeTelemetryContext() ?? EvDbTelemetryContextName.Empty;
-        BsonValue bsonTelemetryContext = otelContext != EvDbTelemetryContextName.Empty
-            ? BsonDocument.Parse(Encoding.UTF8.GetString(otelContext))
-            : BsonNull.Value;
-
         string? headersJson = rec.Headers.ToJson();
         BsonValue bsonHeaders = headersJson is null
             ? BsonNull.Value
             : BsonDocument.Parse(headersJson);
 
-        return new BsonDocument
+        var doc = new BsonDocument
         {
             [Event.StreamType] = rec.StreamCursor.StreamType,
             [Event.StreamId] = rec.StreamCursor.StreamId,
             [Event.Offset] = rec.StreamCursor.Offset,
             [Event.EventType] = rec.EventType.Value,
-            [Event.TelemetryContext] = bsonTelemetryContext,
             [Event.Headers] = bsonHeaders,
             [Event.Payload] = payload,
             [Event.CapturedBy] = rec.CapturedBy,
             [Event.CapturedAt] = new BsonDateTime(rec.CapturedAt.UtcDateTime)
         };
+        doc.AddTraceContext(Event.TraceParent, Event.Baggage);
+
+        return doc;
     }
 
     #endregion //  EvDbToBsonDocument(EvDbEventRecord rec)
@@ -296,11 +282,6 @@ public static class EvDbBsonDocumentExtensions
     public static BsonDocument EvDbToBsonDocument(this EvDbMessageRecord rec, EvDbShardName shardName)
     {
         BsonDocument payload = GetOutboxPayload(rec.SerializeType, rec.Payload);
-
-        byte[]? otelContext = Activity.Current?.SerializeTelemetryContext();
-        BsonValue bsonTelemetryContext = otelContext != null
-            ? BsonDocument.Parse(Encoding.UTF8.GetString(otelContext))
-            : BsonNull.Value;
 
         var doc = new BsonDocument
         {
@@ -314,16 +295,43 @@ public static class EvDbBsonDocumentExtensions
             [Message.Channel] = rec.Channel.ToString(),
             [Message.SerializeType] = rec.SerializeType,
             [Message.ShardName] = shardName.ToString(),
-            [Message.TelemetryContext] = bsonTelemetryContext,
             [Message.Payload] = payload,
             [Message.CapturedBy] = rec.CapturedBy,
             [Message.CapturedAt] = new BsonDateTime(rec.CapturedAt.UtcDateTime)
         };
+        doc.AddTraceContext(Message.TraceParent, Message.Baggage);
+        // An absent spec version is omitted, never stored as an empty string.
+        if (!string.IsNullOrEmpty(rec.SpecVersion))
+            doc[Message.SpecVersion] = rec.SpecVersion;
 
         return doc;
     }
 
     #endregion //  EvDbToBsonDocument(EvDbMessageRecord rec)
+
+    #region AddTraceContext / GetOptionalString
+
+    /// <summary>
+    /// Capture the current W3C trace context into string fields; an absent value is omitted.
+    /// </summary>
+    private static void AddTraceContext(this BsonDocument doc, string traceParentField, string baggageField)
+    {
+        EvDbTraceContext trace = EvDbTraceContext.FromActivity(Activity.Current);
+        if (!string.IsNullOrEmpty(trace.TraceParent))
+            doc[traceParentField] = trace.TraceParent;
+        if (!string.IsNullOrEmpty(trace.Baggage))
+            doc[baggageField] = trace.Baggage;
+    }
+
+    private static string? GetOptionalString(this BsonDocument doc, string field)
+    {
+        if (!doc.TryGetValue(field, out BsonValue value) || !value.IsString)
+            return null;
+        string result = value.AsString;
+        return string.IsNullOrEmpty(result) ? null : result;
+    }
+
+    #endregion //  AddTraceContext / GetOptionalString
 
     #region EvDbToBsonDocument(EvDbStoredSnapshotData rec)
 
@@ -362,7 +370,7 @@ public static class EvDbBsonDocumentExtensions
     /// <returns>Byte[] that can be deserialize using System.Text.Json</returns>
     private static byte[] NormalizePayload(this BsonDocument payload, string serializaionType)
     {
-        if (serializaionType != IEvDbOutboxSerializer.DefaultFormat)
+        if (!EvDbMediaType.IsJson(serializaionType))
         {
             BsonPayload obj = BsonSerializer.Deserialize<BsonPayload>(payload);
             return obj.Payload;
@@ -381,7 +389,7 @@ public static class EvDbBsonDocumentExtensions
     private static BsonDocument GetOutboxPayload(string serializeType, byte[] payload)
     {
         BsonDocument doc;
-        if (serializeType == IEvDbOutboxSerializer.DefaultFormat)
+        if (EvDbMediaType.IsJson(serializeType))
         {
             string json = Encoding.UTF8.GetString(payload);
             doc = BsonDocument.Parse(json);

@@ -3,7 +3,7 @@
 namespace EvDb.Core.Adapters;
 
 /// <summary>
-/// Dapper Mappers for EvDbTelemetryContextName.
+/// Dapper Mappers for EvDb's special types.
 /// </summary>
 internal static class DapperMappers
 {
@@ -26,7 +26,6 @@ internal static class DapperMappers
             _isRegistered = true;
             SqlMapper.AddTypeHandler(EvDbMessagePayloadNameDapperMapper.Default);
             SqlMapper.AddTypeHandler(EvDbEventPayloadNameDapperMapper.Default);
-            SqlMapper.AddTypeHandler(EvDbTelemetryContextNameDapperMapper.Default);
             SqlMapper.AddTypeHandler(EvDbEventHeadersDapperMapper.Default);
         }
     }

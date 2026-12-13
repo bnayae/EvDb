@@ -75,7 +75,7 @@ internal static class GeneratorHarness
 
 /// <param name="Driver">Pass to Verify for snapshot tests.</param>
 /// <param name="Output">Input compilation plus all generated trees.</param>
-/// <param name="GeneratorDiagnostics">Diagnostics reported by generators (e.g. EvDb (13): MissingPartialClass).</param>
+/// <param name="GeneratorDiagnostics">Diagnostics reported by generators (e.g. EvDb0013, MissingPartialClass).</param>
 internal sealed record GeneratorRun(
     GeneratorDriver Driver,
     Compilation Output,

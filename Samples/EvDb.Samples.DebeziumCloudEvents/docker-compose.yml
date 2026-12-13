@@ -1,0 +1,64 @@
+# Postgres (logical WAL) -> Debezium Connect (outbox EventRouter) -> Kafka.
+# Host ports are deliberately uncommon (55432, 59092, 58083) so they don't clash with
+# a Postgres/Kafka you already run locally. Inside the compose network the usual ports apply.
+name: evdb-ce-sample
+
+services:
+  postgres:
+    image: postgres:17
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_DB: evdb
+      POSTGRES_USER: evdb
+      POSTGRES_PASSWORD: evdb
+    ports:
+      - "55432:5432"
+
+  kafka:
+    image: apache/kafka:4.3.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:59092,CONTROLLER://:9093
+      # INTERNAL for containers (Connect), EXTERNAL for clients on the host (kcat).
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:59092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    ports:
+      - "59092:59092"
+
+  connect:
+    image: quay.io/debezium/connect:3.7
+    depends_on:
+      - kafka
+      - postgres
+    environment:
+      BOOTSTRAP_SERVERS: kafka:19092
+      GROUP_ID: evdb-connect
+      CONFIG_STORAGE_TOPIC: evdb_connect_configs
+      OFFSET_STORAGE_TOPIC: evdb_connect_offsets
+      STATUS_STORAGE_TOPIC: evdb_connect_statuses
+    ports:
+      - "58083:8083"
+
+  # One-shot: registers connector-postgres.json. It is in a profile because the connector
+  # needs the outbox table, which the app creates on its first start (see the README).
+  registrar:
+    image: quay.io/debezium/connect:3.7
+    profiles: ["connector"]
+    depends_on:
+      - connect
+    volumes:
+      - ./connector-postgres.json:/connector-postgres.json:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        until curl -sf http://connect:8083/connectors > /dev/null; do echo "waiting for Connect..."; sleep 2; done
+        curl -s -o /dev/null -w "register: HTTP %{http_code}\n" -X POST -H "Content-Type: application/json" \
+             --data @/connector-postgres.json http://connect:8083/connectors

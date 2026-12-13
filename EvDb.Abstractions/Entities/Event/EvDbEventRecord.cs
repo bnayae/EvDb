@@ -42,10 +42,16 @@ public struct EvDbEventRecord
     /// </summary>
     public DateTimeOffset CapturedAt { get; init; }
     /// <summary>
-    /// Json format of the Trace (Open Telemetry) propagated context at the persistent time.
-    /// The value will be null if the Trace is null when persisting the record or before persistent.
+    /// W3C <c>traceparent</c> of the trace that was current when the record was persisted.
+    /// Null when there was no trace, or before the record is persisted.
     /// </summary>
-    public EvDbTelemetryContextName TelemetryContext { get; init; }
+    public string? TraceParent { get; init; }
+
+    /// <summary>
+    /// W3C <c>baggage</c> header value that was current when the record was persisted.
+    /// Null when there was no baggage, or before the record is persisted.
+    /// </summary>
+    public string? Baggage { get; init; }
 
     /// <summary>
     /// The time when it persist into the storage
@@ -72,7 +78,8 @@ public struct EvDbEventRecord
                     StreamCursor,
                     entity.Payload)
         {
-            TelemetryContext = entity.TelemetryContext,
+            TraceParent = entity.TraceParent,
+            Baggage = entity.Baggage,
             StoredAt = entity.StoredAt,
             Headers = entity.Headers,
         };
@@ -90,7 +97,8 @@ public struct EvDbEventRecord
             Payload = e.Payload,
             CapturedBy = e.CapturedBy,
             CapturedAt = e.CapturedAt,
-            TelemetryContext = e.TelemetryContext,
+            TraceParent = e.TraceParent,
+            Baggage = e.Baggage,
             Headers = e.Headers,
         };
     }

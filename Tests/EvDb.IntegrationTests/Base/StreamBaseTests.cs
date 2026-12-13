@@ -72,6 +72,7 @@ public abstract class StreamBaseTests : BaseIntegrationTests
             Assert.All(messaging, m => Assert.Equal("student-received-grade", m.EventType));
             Assert.All(messaging, m => Assert.Equal("student-passed", m.MessageType));
             Assert.All(messaging, m => Assert.True(m.Channel == "channel-3" || m.Channel == "channel-2", "Channels"));
+            Assert.All(messaging, m => Assert.Null(m.SpecVersion));
 
             ICollection<EvDbMessageRecord> messagingVipCollection = await GetOutboxAsync(OutboxShards.MessagingVip).ToEnumerableAsync();
             EvDbMessageRecord[] messagingVip = messagingVipCollection!.ToArray();
@@ -79,6 +80,7 @@ public abstract class StreamBaseTests : BaseIntegrationTests
             Assert.All(messagingVip, m => Assert.Equal("student-received-grade", m.EventType));
             Assert.All(messagingVip, m => Assert.Equal("student-passed", m.MessageType));
             Assert.All(messagingVip, m => Assert.Equal("channel-3", m.Channel));
+            Assert.All(messagingVip, m => Assert.Null(m.SpecVersion));
             Assert.All(messagingVip, msg =>
             {
                 var pass = DeserializeStudentPassed(msg);
@@ -92,6 +94,7 @@ public abstract class StreamBaseTests : BaseIntegrationTests
             Assert.All(commands, m => Assert.Equal("student-received-grade", m.EventType));
             Assert.All(commands, m => Assert.Equal("student-failed", m.MessageType));
             Assert.All(commands, m => Assert.Equal("channel-1", m.Channel));
+            Assert.All(commands, m => Assert.Null(m.SpecVersion));
             Assert.All(commands, msg =>
             {
                 Assert.Equal(42, msg.Payload[0]);

@@ -88,6 +88,8 @@ public partial class EvDbOutboxGenerator : BaseGenerator
                                         new OutboxTypeInfo(context, syntax, a)).ToArray();
         #endregion // OutboxTypeInfo[] messageTypes = ..
 
+        CloudEventInfo? cloudEvent = CloudEventInfo.Create(context, syntax, factoryTypeSymbol!, messageTypes);
+
         OutboxTypeInfo[] multiChannel = messageTypes
                 .Where(m => m.Channels.Length > 1 || m.Channels.Length == 1 && m.HasDefaultChannel)
                 .ToArray();
@@ -258,6 +260,12 @@ public partial class EvDbOutboxGenerator : BaseGenerator
                                                                         (IEnumerable<IEvDbOutboxSerializer>)
                                                                         [{{string.Join(",", crateSerializers)}}]);
                     """);
+        if (cloudEvent != null)
+        {
+            builder.AppendLine($$"""
+                        protected override EvDbCloudEventSettings? CloudEventSettings { get; } = new({{cloudEvent.TypePrefix.ToLiteral()}}, {{cloudEvent.SpecVersion.ToLiteral()}});
+                    """);
+        }
         if (hasAnyChannel && hasShards)
         {
             builder.AppendLine($$"""
@@ -542,6 +550,19 @@ public partial class EvDbOutboxGenerator : BaseGenerator
 
         #region Outbox
 
+        #region var addMessageTypesConstants = ...
+
+        var addMessageTypesConstants =
+            messageTypes
+            .Where(info => info.StorageName is not null) // missing [EvDbDefineMessagePayload] is already reported
+            .Select(info =>
+            {
+                string storedType = cloudEvent?.ToStoredType(info.StorageName) ?? info.StorageName;
+                return $"        public const string {info.TypeName} = {storedType.ToLiteral()};";
+            });
+
+        #endregion //  var addMessageTypesConstants = ...
+
         builder.ClearAndAppendHeader(syntax, typeSymbol);
         builder.AppendLine("using Microsoft.Extensions.Logging;");
         builder.AppendLine();
@@ -552,6 +573,15 @@ public partial class EvDbOutboxGenerator : BaseGenerator
                     {
                         public {{outboxName}}(ILogger logger, {{streamName}} evDbStream): base(logger, evDbStream)
                         {
+                        }
+
+                        /// <summary>
+                        /// The message type each attached message is stored with,
+                        /// e.g. for filtering with <c>EvDbMessageFilter.AddMessageType</c>.
+                        /// </summary>
+                        public static class MessageTypes
+                        {
+                    {{string.Join("\n", addMessageTypesConstants)}}
                         }
                     }
                     """);

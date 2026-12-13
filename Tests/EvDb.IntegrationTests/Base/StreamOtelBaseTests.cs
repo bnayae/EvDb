@@ -38,6 +38,7 @@ public abstract class StreamOtelBaseTests : BaseIntegrationTests
     {
         using var activity = TraceSource.StartActivity("test-scope");
         Assert.NotNull(activity); // the TracerProvider above samples the "Test" source
+        activity.AddBaggage("test.tenant", "acme");
 
         var streamId = Steps.GenerateStreamId();
         IEvDbSchoolStream stream = await StorageContext
@@ -56,6 +57,7 @@ public abstract class StreamOtelBaseTests : BaseIntegrationTests
             foreach (EvDbMessageRecord item in defaults)
             {
                 item.AssertSameTrace(activity);
+                Assert.Contains("test.tenant=acme", item.Baggage);
             }
         }
     }

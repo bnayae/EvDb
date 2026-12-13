@@ -109,15 +109,29 @@ internal static class GeneralExtensions
         this SourceProductionContext context,
         EvDbErrorsNumbers errorNumber,
         string description,
-        TypeDeclarationSyntax syntax)
+        TypeDeclarationSyntax syntax,
+        DiagnosticSeverity severity = DiagnosticSeverity.Error)
     {
         var diagnostic = Diagnostic.Create(
-            new DiagnosticDescriptor($"EvDb ({(int)errorNumber}): {errorNumber}", description,
+            new DiagnosticDescriptor(errorNumber.ToDiagnosticId(), errorNumber.ToString(),
             description, "EvDb",
-            DiagnosticSeverity.Error, isEnabledByDefault: true),
+            severity, isEnabledByDefault: true),
             Location.Create(syntax.SyntaxTree, syntax.Span));
         context.ReportDiagnostic(diagnostic);
     }
+
+    /// <summary>
+    /// The diagnostic ID of <paramref name="errorNumber"/>, e.g. <c>EvDb0018</c>.
+    /// Roslyn rejects (throws on) IDs that aren't identifiers.
+    /// </summary>
+    public static string ToDiagnosticId(this EvDbErrorsNumbers errorNumber) =>
+        $"EvDb{(int)errorNumber:D4}";
+
+    /// <summary>
+    /// Formats <paramref name="value"/> as a quoted and escaped C# string literal.
+    /// </summary>
+    public static string ToLiteral(this string value) =>
+        SymbolDisplay.FormatLiteral(value, quote: true);
 
     public static string FixNameForClass(this string input)
     {
