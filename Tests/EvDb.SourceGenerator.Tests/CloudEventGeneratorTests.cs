@@ -140,6 +140,27 @@ public class CloudEventGeneratorTests
         Assert.Empty(run.CompilationErrors);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(KeepWithStreamType)]
+    public void Message_without_payload_attribute_reports_the_diagnostic_instead_of_crashing(string cloudEventAttribute)
+    {
+        string unnamedMessage = """
+            namespace EvDb.GeneratorTests.Wallet;
+
+            public partial record Withdraw(int Amount);
+            """;
+        string messages = Sources.WalletMessages().Replace("""
+            [EvDbDefineMessagePayload("withdraw")]
+            public partial record Withdraw(int Amount);
+            """.Trim(), string.Empty);
+
+        GeneratorRun run = GeneratorHarness.Run(
+            Sources.WalletEvents, messages, unnamedMessage, Sources.WalletOutbox, Sources.WalletFactory(cloudEventAttribute));
+
+        AssertSingleDiagnostic(run, EvDbErrorsNumbers.MissingViewName, DiagnosticSeverity.Error);
+    }
+
     private static void AssertSingleDiagnostic(
         GeneratorRun run,
         EvDbErrorsNumbers expected,

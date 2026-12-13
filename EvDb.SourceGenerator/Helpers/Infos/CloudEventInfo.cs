@@ -144,6 +144,10 @@ internal sealed class CloudEventInfo
 
         foreach (OutboxTypeInfo message in messages)
         {
+            // A message without [EvDbDefineMessagePayload] is already reported (MissingViewName); skip it.
+            if (message.StorageName is null)
+                continue;
+
             string storedType = info.ToStoredType(message.StorageName);
             if (storedType.Length > MAX_TYPE_LENGTH)
             {

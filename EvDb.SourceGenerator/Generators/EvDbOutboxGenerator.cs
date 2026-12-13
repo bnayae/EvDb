@@ -553,7 +553,9 @@ public partial class EvDbOutboxGenerator : BaseGenerator
         #region var addMessageTypesConstants = ...
 
         var addMessageTypesConstants =
-            messageTypes.Select(info =>
+            messageTypes
+            .Where(info => info.StorageName is not null) // missing [EvDbDefineMessagePayload] is already reported
+            .Select(info =>
             {
                 string storedType = cloudEvent?.ToStoredType(info.StorageName) ?? info.StorageName;
                 return $"        public const string {info.TypeName} = {storedType.ToLiteral()};";
