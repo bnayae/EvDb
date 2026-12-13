@@ -31,6 +31,12 @@ public abstract class EvDbOutboxContextBase : IEvDbOutboxProducerGeneric
 
     protected abstract IImmutableList<IEvDbOutboxSerializer> OutboxSerializers { get; }
 
+    /// <summary>
+    /// CloudEvents settings of the context; null (the default) when the stream is not a CloudEvents stream.
+    /// When set, the stored message type is <c>{TypePrefix}.{PayloadType}</c> and the spec version is stored.
+    /// </summary>
+    protected virtual EvDbCloudEventSettings? CloudEventSettings => null;
+
     void IEvDbOutboxProducerGeneric.Append<T>(T payload, EvDbChannelName channel, EvDbShardName shardName)
     {
 #pragma warning disable S2955 // Generic parameters not constrained to reference types should not be compared to "null"
@@ -83,17 +89,25 @@ public abstract class EvDbOutboxContextBase : IEvDbOutboxProducerGeneric
 
         #endregion //  byte[] buffer =  serializer?.Serialize(...) ?? JsonSerializer.SerializeToUtf8Bytes(...)
 
+        EvDbCloudEventSettings? settings = CloudEventSettings;
+        EvDbMessageTypeName messageType = settings is null
+            ? payload!.PayloadType
+            : $"{settings.Value.TypePrefix}.{payload!.PayloadType}";
+
         EvDbMessage e = new EvDbMessage(
                                     Guid.NewGuid(),
                                     _relatedEventMeta.EventType,
                                     channel,
                                     shardName,
-                                    payload!.PayloadType,
+                                    messageType,
                                     serializerType,
                                     _timeProvider.GetUtcNow(),
                                     _relatedEventMeta.CapturedBy,
                                     _relatedEventMeta.StreamCursor,
-                                    buffer);
+                                    buffer)
+        {
+            SpecVersion = settings?.SpecVersion
+        };
 
         _evDbStream.AppendToOutbox(e);
     }

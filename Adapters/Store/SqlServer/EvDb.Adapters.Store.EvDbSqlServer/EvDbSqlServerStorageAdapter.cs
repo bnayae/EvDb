@@ -170,12 +170,13 @@ internal class EvDbSqlServerStorageAdapter : EvDbRelationalStorageAdapter
             new SqlMetaData(Message.Offset, SqlDbType.BigInt),
             new SqlMetaData(Message.EventType, SqlDbType.NVarChar, DEFAULT_TEXT_LIMIT),
             new SqlMetaData(Message.Channel, SqlDbType.NVarChar, DEFAULT_TEXT_LIMIT),
-            new SqlMetaData(Message.MessageType, SqlDbType.NVarChar, DEFAULT_TEXT_LIMIT),
+            new SqlMetaData(Message.MessageType, SqlDbType.VarChar, 255),
             new SqlMetaData(Message.SerializeType, SqlDbType.NVarChar, DEFAULT_TEXT_LIMIT),
             new SqlMetaData(Message.CapturedBy, SqlDbType.NVarChar, DEFAULT_TEXT_LIMIT),
             new SqlMetaData(Message.CapturedAt, SqlDbType.DateTimeOffset),
             new SqlMetaData(Message.TraceParent, SqlDbType.VarChar, 128),
             new SqlMetaData(Message.Baggage, SqlDbType.NVarChar, SqlMetaData.Max),
+            new SqlMetaData(Message.SpecVersion, SqlDbType.VarChar, 16),
             new SqlMetaData(Message.Payload, SqlDbType.VarBinary, 4000)
         };
 
@@ -201,8 +202,9 @@ internal class EvDbSqlServerStorageAdapter : EvDbRelationalStorageAdapter
 
             record.SetNullableString(10, trace.TraceParent);
             record.SetNullableString(11, trace.Baggage);
+            record.SetNullableString(12, message.SpecVersion);
             IEvDbPayloadRawData payloadRaw = message.Payload;
-            record.SetBytes(12, 0, payloadRaw.RawValue, 0, message.Payload.Length);
+            record.SetBytes(13, 0, payloadRaw.RawValue, 0, message.Payload.Length);
 
             yield return record;
         }

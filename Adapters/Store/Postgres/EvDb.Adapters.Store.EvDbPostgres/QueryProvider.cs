@@ -63,6 +63,7 @@ internal static class QueryProvider
                     {{Fields.Message.SerializeType}} as {{Projection.Message.SerializeType}},
                     {{Fields.Message.TraceParent}} as {{Projection.Message.TraceParent}},
                     {{Fields.Message.Baggage}} as {{Projection.Message.Baggage}},
+                    {{Fields.Message.SpecVersion}} as {{Projection.Message.SpecVersion}},
                     {{Fields.Message.Payload}} as {{Projection.Message.Payload}}                  
                 FROM {{tblInitial}}{0}
                 WHERE 
@@ -124,6 +125,7 @@ internal static class QueryProvider
                     {{Fields.Message.StoredAt}}, 
                     {{Fields.Message.TraceParent}}, 
                     {{Fields.Message.Baggage}}, 
+                    {{Fields.Message.SpecVersion}}, 
                     {{Fields.Message.Payload}})
                 SELECT 
                     UNNEST({{Parameters.Message.Id}}), 
@@ -139,6 +141,7 @@ internal static class QueryProvider
                     NOW() AT TIME ZONE 'UTC', 
                     UNNEST({{Parameters.Message.TraceParent}}), 
                     UNNEST({{Parameters.Message.Baggage}}), 
+                    UNNEST({{Parameters.Message.SpecVersion}}), 
                     UNNEST({{Parameters.Message.Payload}})
             """
         };

@@ -56,6 +56,7 @@ internal static class QueryProvider
                     {{Fields.Message.SerializeType}} as {{Projection.Message.SerializeType}},
                     {{Fields.Message.TraceParent}} as {{Projection.Message.TraceParent}},
                     {{Fields.Message.Baggage}} as {{Projection.Message.Baggage}},
+                    {{Fields.Message.SpecVersion}} as {{Projection.Message.SpecVersion}},
                     {{Fields.Message.Payload}} as {{Projection.Message.Payload}}                  
                 FROM {{tblInitial}}{0} WITH (READCOMMITTEDLOCK)                
                 WHERE 

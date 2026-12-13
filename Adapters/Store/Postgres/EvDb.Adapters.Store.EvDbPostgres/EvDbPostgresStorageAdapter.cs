@@ -132,6 +132,7 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
         string[] capturedBys = new string[records.Length];
         string?[] traceParents = new string?[records.Length];
         string?[] baggages = new string?[records.Length];
+        string?[] specVersions = new string?[records.Length];
         List<byte[]> payloads = new();
         for (int i = 0; i < records.Length; i++)
         {
@@ -146,6 +147,7 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
             messageTypes[i] = record.MessageType;
             serializationTypes[i] = record.SerializeType;
             channels[i] = record.Channel;
+            specVersions[i] = NullIfEmpty(record.SpecVersion);
             traceParents[i] = NullIfEmpty(trace.TraceParent);
             baggages[i] = NullIfEmpty(trace.Baggage);
             payloads.Add(record.Payload);
@@ -169,6 +171,7 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
         command.Parameters.AddWithValue(Parameters.Message.CapturedBy, NpgsqlTypes.NpgsqlDbType.Varchar | NpgsqlTypes.NpgsqlDbType.Array, capturedBys);
         command.Parameters.AddWithValue(Parameters.Message.TraceParent, NpgsqlTypes.NpgsqlDbType.Varchar | NpgsqlTypes.NpgsqlDbType.Array, traceParents);
         command.Parameters.AddWithValue(Parameters.Message.Baggage, NpgsqlTypes.NpgsqlDbType.Text | NpgsqlTypes.NpgsqlDbType.Array, baggages);
+        command.Parameters.AddWithValue(Parameters.Message.SpecVersion, NpgsqlTypes.NpgsqlDbType.Varchar | NpgsqlTypes.NpgsqlDbType.Array, specVersions);
         command.Parameters.AddWithValue("@Payload", NpgsqlTypes.NpgsqlDbType.Bytea | NpgsqlTypes.NpgsqlDbType.Array, payloads);
 
         #endregion // Setup Parameters
@@ -297,6 +300,7 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
             var payloadIndex = _reader.GetOrdinal(nameof(EvDbMessageRecord.Payload));
             var traceParentIndex = _reader.GetOrdinal(nameof(EvDbMessageRecord.TraceParent));
             var baggageIndex = _reader.GetOrdinal(nameof(EvDbMessageRecord.Baggage));
+            var specVersionIndex = _reader.GetOrdinal(nameof(EvDbMessageRecord.SpecVersion));
             var record = new EvDbMessageRecord
             {
                 Id = _reader.GetGuid(_reader.GetOrdinal(nameof(EvDbMessageRecord.Id))),
@@ -312,6 +316,7 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
                 StoredAt = _reader.GetDateTime(_reader.GetOrdinal(nameof(EvDbMessageRecord.StoredAt))),
                 TraceParent = GetNullableString(traceParentIndex),
                 Baggage = GetNullableString(baggageIndex),
+                SpecVersion = GetNullableString(specVersionIndex),
                 Payload = _reader.GetFieldValue<byte[]>(payloadIndex)
             };
             return record;

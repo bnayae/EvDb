@@ -74,6 +74,12 @@ public struct EvDbMessageRecord
     public string? Baggage { get; init; }
 
     /// <summary>
+    /// CloudEvents spec version (e.g. <c>1.0</c>) of a CloudEvents stream's message.
+    /// Null when the stream is not a CloudEvents stream.
+    /// </summary>
+    public string? SpecVersion { get; init; }
+
+    /// <summary>
     /// The time when it persist into the storage
     /// </summary>
     public DateTimeOffset? StoredAt { get; init; }
@@ -96,7 +102,8 @@ public struct EvDbMessageRecord
             CapturedBy = m.CapturedBy,
             CapturedAt = m.CapturedAt,
             TraceParent = m.TraceParent,
-            Baggage = m.Baggage
+            Baggage = m.Baggage,
+            SpecVersion = m.SpecVersion
         };
         return result;
     }
@@ -117,6 +124,7 @@ public struct EvDbMessageRecord
             CapturedAt = m.CapturedAt,
             TraceParent = m.TraceParent,
             Baggage = m.Baggage,
+            SpecVersion = m.SpecVersion,
             StoredAt = m.StoredAt
         };
         return result;

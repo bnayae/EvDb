@@ -46,6 +46,8 @@ public static class EvDbStoreNames
             // W3C names, literal: snake_case of TraceParent would give trace_parent
             public static readonly string TraceParent = "traceparent";
             public static readonly string Baggage = "baggage";
+            // CloudEvents name, literal
+            public static readonly string SpecVersion = "spec_version";
             public static readonly string StoredAt = toSnakeCase(Projection.Message.StoredAt);
         }
 
@@ -113,6 +115,7 @@ public static class EvDbStoreNames
             public static readonly string SerializeType = toParamName(Projection.Message.SerializeType);
             public static readonly string TraceParent = toParamName(Projection.Message.TraceParent);
             public static readonly string Baggage = toParamName(Projection.Message.Baggage);
+            public static readonly string SpecVersion = toParamName(Projection.Message.SpecVersion);
             public static readonly string BatchSize = toParamName(nameof(EvDbGetMessagesParameters.BatchSize));
             public static readonly string SinceDate = toParamName(nameof(EvDbGetMessagesParameters.SinceDate));
         }
@@ -175,6 +178,7 @@ public static class EvDbStoreNames
             public static readonly string SerializeType = nameof(EvDbMessageRecord.SerializeType);
             public static readonly string TraceParent = nameof(EvDbMessageRecord.TraceParent);
             public static readonly string Baggage = nameof(EvDbMessageRecord.Baggage);
+            public static readonly string SpecVersion = nameof(EvDbMessageRecord.SpecVersion);
             public static readonly string StoredAt = nameof(EvDbMessageRecord.StoredAt);
         }
 

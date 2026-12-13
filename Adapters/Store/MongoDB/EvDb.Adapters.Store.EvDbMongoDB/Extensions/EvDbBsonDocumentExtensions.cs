@@ -115,6 +115,7 @@ public static class EvDbBsonDocumentExtensions
 
         string? traceParent = doc.GetOptionalString(Message.TraceParent);
         string? baggage = doc.GetOptionalString(Message.Baggage);
+        string? specVersion = doc.GetOptionalString(Message.SpecVersion);
 
         var payloadDoc = doc.GetValue(Message.Payload).AsBsonDocument;
         var payload = payloadDoc.NormalizePayload(serializeType);
@@ -133,6 +134,7 @@ public static class EvDbBsonDocumentExtensions
             CapturedBy = capturedBy,
             TraceParent = traceParent,
             Baggage = baggage,
+            SpecVersion = specVersion,
             Payload = payload,
             StoredAt = storedAt
         };
@@ -160,6 +162,7 @@ public static class EvDbBsonDocumentExtensions
 
         string? traceParent = doc.GetOptionalString(Message.TraceParent);
         string? baggage = doc.GetOptionalString(Message.Baggage);
+        string? specVersion = doc.GetOptionalString(Message.SpecVersion);
 
         var payloadDoc = doc.GetValue(Message.Payload).AsBsonDocument;
         var payload = payloadDoc.NormalizePayload(serializeType);
@@ -177,6 +180,7 @@ public static class EvDbBsonDocumentExtensions
             CapturedBy = capturedBy,
             TraceParent = traceParent,
             Baggage = baggage,
+            SpecVersion = specVersion,
             Payload = payload,
             StoredAt = storedAt
         };
@@ -296,6 +300,9 @@ public static class EvDbBsonDocumentExtensions
             [Message.CapturedAt] = new BsonDateTime(rec.CapturedAt.UtcDateTime)
         };
         doc.AddTraceContext(Message.TraceParent, Message.Baggage);
+        // An absent spec version is omitted, never stored as an empty string.
+        if (!string.IsNullOrEmpty(rec.SpecVersion))
+            doc[Message.SpecVersion] = rec.SpecVersion;
 
         return doc;
     }

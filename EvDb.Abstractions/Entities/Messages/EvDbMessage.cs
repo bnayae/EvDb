@@ -59,6 +59,13 @@ public partial record struct EvDbMessage(
     public string? Baggage { get; init; }
 
     /// <summary>
+    /// CloudEvents spec version (e.g. <c>1.0</c>) of a CloudEvents stream's message.
+    /// Null when the stream is not a CloudEvents stream.
+    /// </summary>
+    [DefaultEquality]
+    public string? SpecVersion { get; init; }
+
+    /// <summary>
     /// The time when it persist into the storage
     /// </summary>
     public DateTimeOffset? StoredAt { get; init; }

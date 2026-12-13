@@ -7,6 +7,8 @@ namespace EvDb.Adapters.Store.Postgres;
 internal static class Scripts
 {
     private const int DEFAULT_TEXT_LIMIT = 150;
+    // wide enough for a full CloudEvents type ({TypePrefix}.{PayloadType})
+    private const int MESSAGE_TYPE_LIMIT = 255;
 
     public static EvDbAdminQueryTemplates Create(
                             EvDbStorageContext storageContext,
@@ -109,10 +111,11 @@ internal static class Scripts
                 "{Fields.Message.Offset}" BIGINT NOT NULL,
                 {Fields.Message.EventType} VARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Message.Channel} VARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
-                {Fields.Message.MessageType} VARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
+                {Fields.Message.MessageType} VARCHAR({MESSAGE_TYPE_LIMIT}) NOT NULL,
                 {Fields.Message.SerializeType} VARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Message.TraceParent} VARCHAR(128) NULL,
                 {Fields.Message.Baggage} TEXT NULL,
+                {Fields.Message.SpecVersion} VARCHAR(16) NULL,
                 {Fields.Message.CapturedBy} VARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Message.CapturedAt} TIMESTAMPTZ NOT NULL,
                 {Fields.Message.StoredAt} TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL,
