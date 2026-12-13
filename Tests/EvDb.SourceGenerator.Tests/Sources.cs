@@ -66,4 +66,67 @@ internal static class Sources
 
     /// <summary>A full stream definition: events, event set, view and factory.</summary>
     public static readonly string[] MinimalStream = [Event1, Event2, Events, CountView, StreamFactory];
+    #region Wallet (CloudEvents)
+
+    public const string WalletEvents = """
+        using EvDb.Core;
+
+        namespace EvDb.GeneratorTests.Wallet;
+
+        [EvDbDefineEventPayload("deposited")]
+        public partial record Deposited(int Amount);
+
+        [EvDbAttachEventType<Deposited>]
+        public partial interface IWalletEvents
+        {
+        }
+        """;
+
+    /// <summary>The two messages attached to the wallet outbox: <c>deposit</c> and <c>withdraw</c>.</summary>
+    public static string WalletMessages(string depositType = "deposit") => $$"""
+        using EvDb.Core;
+
+        namespace EvDb.GeneratorTests.Wallet;
+
+        [EvDbDefineMessagePayload("{{depositType}}")]
+        public partial record Deposit(int Amount);
+
+        [EvDbDefineMessagePayload("withdraw")]
+        public partial record Withdraw(int Amount);
+        """;
+
+    public const string WalletOutbox = """
+        using EvDb.Core;
+
+        namespace EvDb.GeneratorTests.Wallet;
+
+        [EvDbAttachMessageType<Deposit>]
+        [EvDbAttachMessageType<Withdraw>]
+        [EvDbOutbox<WalletStreamFactory>]
+        public partial class WalletOutbox
+        {
+        }
+        """;
+
+    /// <summary>The wallet stream factory, decorated with <paramref name="cloudEventAttribute"/> (none when empty).</summary>
+    public static string WalletFactory(string cloudEventAttribute, string streamType = "wallet") => $$"""
+        using EvDb.Core;
+
+        namespace EvDb.GeneratorTests.Wallet;
+
+        {{cloudEventAttribute}}
+        [EvDbStreamFactory<IWalletEvents, WalletOutbox>("{{streamType}}")]
+        public partial class WalletStreamFactory
+        {
+        }
+        """;
+
+    /// <summary>A full wallet stream with an outbox, the factory decorated with <paramref name="cloudEventAttribute"/>.</summary>
+    public static string[] WalletStream(
+        string cloudEventAttribute,
+        string streamType = "wallet",
+        string depositType = "deposit") =>
+        [WalletEvents, WalletMessages(depositType), WalletOutbox, WalletFactory(cloudEventAttribute, streamType)];
+
+    #endregion // Wallet (CloudEvents)
 }

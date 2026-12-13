@@ -64,6 +64,21 @@ public sealed class CloudEventComposeTests
         Assert.Equal("1.0", back.SpecVersion);
     }
 
+    [Fact]
+    public void MessageTypes_constant_equals_stored_type()
+    {
+        // The generated context of a real [EvDbCloudEvent("my-comp.com", Reverse)] stream
+        var stream = new TestStream();
+        var context = new CloudEvents.WalletOutboxContext(A.Fake<ILogger>(), stream, TestOutboxContext.CreateMeta());
+
+        context.Append(new CloudEvents.Deposit(10));
+
+        EvDbMessage message = Assert.Single(stream.Pending);
+        Assert.Equal("com.my-comp.wallet.deposit", CloudEvents.WalletOutbox.MessageTypes.Deposit);
+        Assert.Equal(CloudEvents.WalletOutbox.MessageTypes.Deposit, message.MessageType.ToString());
+        Assert.Equal("1.0", message.SpecVersion);
+    }
+
     private sealed record Deposit : IEvDbPayload
     {
         public string PayloadType => "deposit";
@@ -104,7 +119,7 @@ public sealed class CloudEventComposeTests
         public void Append(Deposit payload) =>
             ((IEvDbOutboxProducerGeneric)this).Append(payload, EvDbChannelName.Default, EvDbShardName.Default);
 
-        private static IEvDbEventMeta CreateMeta()
+        public static IEvDbEventMeta CreateMeta()
         {
             var meta = A.Fake<IEvDbEventMeta>();
             A.CallTo(() => meta.CapturedBy).Returns("test");

@@ -17,7 +17,7 @@ internal static class RoslynExtensions
         DiagnosticSeverity severity = DiagnosticSeverity.Error)
     {
         var diagnostic = Diagnostic.Create(
-            new DiagnosticDescriptor($"EvDb: {errorNumber}", description,
+            new DiagnosticDescriptor($"EvDb{errorNumber:D4}", description,
             $"{typeName}: {description}", "EvDb",
             severity, isEnabledByDefault: true),
             Location.Create(syntax.SyntaxTree, syntax.Span));
