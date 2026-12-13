@@ -62,8 +62,9 @@ need code changes. Read **Upgrading** below before moving an existing store to 6
 
 ### Upgrading from 5.x
 
-Stop the writers (and any sink or Debezium reader) first. Names below use `<prefix>` for the storage prefix and `<outbox>`
-for each outbox shard table. New environments get all of this from the 6.0.0 admin scripts.
+Stop the writers (and any sink or Debezium reader) first. Names below use `<prefix>` for the table-name prefix and `<outbox>`
+for each outbox shard table (Postgres tables are in the `public` schema unless you configured another).
+New environments get all of this from the 6.0.0 admin scripts.
 
 - **Postgres**, for the events table and for every outbox table:
 
@@ -83,32 +84,36 @@ for each outbox shard table. New environments get all of this from the 6.0.0 adm
   UPDATE <outbox> SET serialize_type = 'application/json' WHERE serialize_type = 'json-default';
   ```
 
-- **SQL Server**, for the events table and for every outbox table. `message_type` is part of the primary key, an index and a
-  check constraint, so those are dropped and re-created around the `ALTER COLUMN`. The constraint and index names below are the
-  ones the admin script generates (`<name>` is the table name without its schema); check yours with `sp_helpindex` and
-  `sys.check_constraints`.
+- **SQL Server**, for the events table and for every outbox table. Names: `<schema>` is the storage schema (`dbo`), `<prefix>`
+  the table-name prefix as it appears in the tables (for example `dev_evdb_`, so the events table is `dbo.dev_evdb_events`),
+  `<shard>` the outbox shard (`default`). `message_type` is part of the primary key, an index and a check constraint, so
+  those are dropped and re-created around the `ALTER COLUMN`; the constraint and index names are the ones the admin script
+  generates, and include the schema.
 
   ```sql
-  ALTER TABLE <prefix>events DROP COLUMN telemetry_context;
-  ALTER TABLE <prefix>events ADD traceparent VARCHAR(128) NULL, baggage NVARCHAR(MAX) NULL;
+  ALTER TABLE <schema>.<prefix>events DROP COLUMN telemetry_context;
+  ALTER TABLE <schema>.<prefix>events ADD traceparent VARCHAR(128) NULL, baggage NVARCHAR(MAX) NULL;
 
-  ALTER TABLE <outbox> DROP COLUMN telemetry_context;
-  ALTER TABLE <outbox> ADD traceparent VARCHAR(128) NULL, baggage NVARCHAR(MAX) NULL, spec_version VARCHAR(16) NULL;
+  -- per outbox shard table
+  ALTER TABLE <schema>.<prefix><shard> DROP COLUMN telemetry_context;
+  ALTER TABLE <schema>.<prefix><shard> ADD traceparent VARCHAR(128) NULL, baggage NVARCHAR(MAX) NULL, spec_version VARCHAR(16) NULL;
 
-  DROP INDEX IX_<shard>_channel_<prefix-without-schema> ON <outbox>;
-  ALTER TABLE <outbox> DROP CONSTRAINT CK_<name>_message_type_not_empty;
-  ALTER TABLE <outbox> DROP CONSTRAINT PK_<name>;
-  ALTER TABLE <outbox> ALTER COLUMN message_type VARCHAR(255) NOT NULL;
-  ALTER TABLE <outbox> ADD CONSTRAINT PK_<name> PRIMARY KEY (stream_type, stream_id, [offset], channel, message_type);
-  ALTER TABLE <outbox> ADD CONSTRAINT CK_<name>_message_type_not_empty CHECK (LEN(message_type) > 0);
-  CREATE INDEX IX_<shard>_channel_<prefix-without-schema> ON <outbox> (stored_at, channel, message_type, [offset]);
+  DROP INDEX IX_<shard>_channel_<schema>_<prefix> ON <schema>.<prefix><shard>;
+  ALTER TABLE <schema>.<prefix><shard> DROP CONSTRAINT CK_<schema>_<prefix><shard>_message_type_not_empty;
+  ALTER TABLE <schema>.<prefix><shard> DROP CONSTRAINT PK_<schema>_<prefix><shard>;
+  ALTER TABLE <schema>.<prefix><shard> ALTER COLUMN message_type VARCHAR(255) NOT NULL;
+  ALTER TABLE <schema>.<prefix><shard> ADD CONSTRAINT PK_<schema>_<prefix><shard>
+      PRIMARY KEY (stream_type, stream_id, [offset], channel, message_type);
+  ALTER TABLE <schema>.<prefix><shard> ADD CONSTRAINT CK_<schema>_<prefix><shard>_message_type_not_empty
+      CHECK (LEN(message_type) > 0);
+  CREATE INDEX IX_<shard>_channel_<schema>_<prefix> ON <schema>.<prefix><shard> (stored_at, channel, message_type, [offset]);
 
-  UPDATE <outbox> SET serialize_type = 'application/json' WHERE serialize_type = 'json-default';
+  UPDATE <schema>.<prefix><shard> SET serialize_type = 'application/json' WHERE serialize_type = 'json-default';
   ```
 
   Then drop and re-create the table types and the procedures from the 6.0.0 admin script. Drop the procedures first
-  (`<prefix>InsertEventsBatch_Events`, `<prefix>InsertOutboxBatch_<shard>`), then the types (`<prefix>EventsTableType`,
-  `<prefix>OutboxTableType`), then create the types and procedures again. The types gain `traceparent` and `baggage`
+  (`<schema>.<prefix>InsertEventsBatch_Events`, `<schema>.<prefix>InsertOutboxBatch_<shard>`), then the types
+  (`<schema>.<prefix>EventsTableType`, `<schema>.<prefix>OutboxTableType`), then create the types and procedures again. The types gain `traceparent` and `baggage`
   (and the outbox type `spec_version`), and `message_type` is `VARCHAR(255)`.
 - **MongoDB** has no schema to alter. Events and outbox documents use the string fields `traceparent` and `baggage`, and
   outbox documents also `spec_version`. Old `telemetry_context` fields are not read (the stored trace is ignored), and an
