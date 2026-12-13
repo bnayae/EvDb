@@ -125,6 +125,14 @@ New environments get all of this from the 6.0.0 admin scripts.
   generated `MessageTypes`, and consumers of the sinks' JSON read `traceParent` and `baggage`.
 - A store that is still on 5.0 also needs the event `headers` column from the 5.1.0 notes below.
 
+### Fixed
+
+- **The source generator no longer crashes on a message without `[EvDbDefineMessagePayload]`.** A message type attached
+  to an outbox without the attribute now gets the existing `EvDb0015` error instead of a `NullReferenceException` in the
+  generator.
+
+## [5.1.0] - 2026-12-13
+
 ### Added
 
 - **Event headers.** Events carry application-defined string headers, `IEvDbEventMeta.Headers` (`EvDbEventHeaders`), stamped
@@ -153,7 +161,7 @@ New environments get all of this from the 6.0.0 admin scripts.
     generated code without suppressions.
   - The `EvDbView` constructors now accept `TimeProvider?`. Behaviour is unchanged for callers that pass nothing.
 
-## [5.0.1] - Unreleased
+## [5.0.1] - 2026-12-07
 
 ### Fixed
 
@@ -166,7 +174,7 @@ New environments get all of this from the 6.0.0 admin scripts.
     pushed when a package depends on an `EvDb.*` id outside the prefix.
   - Use 5.0.1 or later; 5.0.0 of the `EvDb.Net.*` line cannot be restored.
 
-## [5.0.0] - Unreleased
+## [5.0.0] - 2026-12-06
 
 Released as a new major version: see Breaking.
 

@@ -11,6 +11,9 @@
 			- 4.0.0: Message got TelemetryContext instead of TraceId and SpanId
 			- 4.0.1: Domain and Partition become Address
 			- 4.0.2: Type of the event, message, TelemetryContext payload changed from byte[]
+			- 5.0.0: Target framework is net10.0 (was net8.0); the source generator needs the .NET 10 SDK compiler (Roslyn 5.0); array-typed record members compare by content
+			- 6.0.0: CloudEvents compatibility: telemetry_context split into traceparent and baggage (tracestate dropped), serialize_type is a media type (default application/json), message_type widened to VARCHAR(255), new spec_version outbox column, optional [EvDbCloudEvent] attribute, generator diagnostic ids are EvDb00NN. Existing stores need the migration in CHANGELOG.md
+			See CHANGELOG.md for the full notes and upgrade steps.
 		</PackageReleaseNotes>
 	</PropertyGroup>
 
