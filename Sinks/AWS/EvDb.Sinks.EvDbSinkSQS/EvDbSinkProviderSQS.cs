@@ -54,10 +54,7 @@ internal class EvDbSinkProviderSQS : IEvDbMessagesSinkPublishProvider
         var messageAttributes = new Dictionary<string, MessageAttributeValue>();
 
         // Get the current propagation context
-        var propagationContext = new PropagationContext(
-            activity?.Context ?? default,
-            Baggage.Create()
-        );
+        var propagationContext = message.GetTraceContext().ToOutgoingPropagationContext(activity);
         Propagator.Inject(propagationContext, messageAttributes, InjectTraceContext);
 
         void InjectTraceContext(

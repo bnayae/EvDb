@@ -59,9 +59,7 @@ internal class EvDbSinkProviderKafka : IEvDbMessagesSinkPublishProvider
         };
 
         // Inject OTEL trace context into Kafka headers
-        var propagationContext = new PropagationContext(
-                                           activity?.Context ?? default,
-                                           Baggage.Create());
+        var propagationContext = message.GetTraceContext().ToOutgoingPropagationContext(activity);
         Propagator.Inject(propagationContext, kafkaMsg.Headers, InjectKafkaHeader);
 
         static void InjectKafkaHeader(Headers headers, string key, string value)
