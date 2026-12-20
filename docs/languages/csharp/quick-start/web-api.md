@@ -82,7 +82,7 @@ Add connection string to appsetting.
   "Logging": {...}
   },
   "ConnectionStrings": {
-    "EvDbSqlServerConnection": "Data Source=127.0.0.1;User ID=sa;Password=MasadNetunim12!@;Initial Catalog=master;Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True;Connect Timeout=30;Max Pool Size=100;Min Pool Size=5;Pooling=true;"
+    "EvDbSqlServerConnection": "Data Source=127.0.0.1;User ID=sa;Password=MasadNetunim12!@;Initial Catalog=master;Encrypt=True;TrustServerCertificate=True;Connect Timeout=30;Max Pool Size=100;Min Pool Size=5;Pooling=true;"
   }
 }
 ```
