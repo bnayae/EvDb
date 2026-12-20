@@ -424,7 +424,7 @@ public abstract class EvDbRelationalStorageAdapter :
         while (!cancellation.IsCancellationRequested)
         {
             // TODO: [bnaya] Use Polly for Timeout exceptions (retry, circuit breaker)
-            using DbDataReader reader = await conn.ExecuteReaderAsync(query, parameters);
+            await using DbDataReader reader = await conn.ExecuteReaderAsync(query, parameters);
             var parser = RecordParserFactory.CreateParser(reader);
             EvDbMessageRecord? last = null;
             int count = 0;
@@ -503,7 +503,9 @@ public abstract class EvDbRelationalStorageAdapter :
         var parameters = new EvDbGetEventsParameters(streamCursor);
         while (!cancellation.IsCancellationRequested)
         {
-            DbDataReader reader = await conn.ExecuteReaderAsync(query, parameters);
+            // Dispose each batch's reader before the next batch's query runs on the same connection:
+            // Npgsql, and SqlClient without MultipleActiveResultSets, allow one open reader per connection.
+            await using DbDataReader reader = await conn.ExecuteReaderAsync(query, parameters);
             var parser = RecordParserFactory.CreateParser(reader);
             EvDbEvent? last = null;
             int count = 0;
