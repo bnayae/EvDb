@@ -23,8 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading an existing relational store
 
-New environments get the new columns from the admin scripts. An existing store keeps working with the old limits until
-it is altered. Names follow the 6.0.0 notes below (`<schema>`, `<prefix>`, `<shard>`).
+New environments get the new columns from the admin scripts. An existing store keeps working until it is altered, with
+one change on SQL Server: a payload over 4,000 bytes (or a snapshot over 8,000 bytes) is now rejected with `String or
+binary data would be truncated` instead of being silently cut, because the adapter sends it whole and the old table type
+or column refuses it. Names follow the 6.0.0 notes below (`<schema>`, `<prefix>`, `<shard>`).
 
 - **SQL Server.** A check constraint reads each column, so it is dropped and re-created around the `ALTER COLUMN`:
 
@@ -45,8 +47,8 @@ it is altered. Names follow the 6.0.0 notes below (`<schema>`, `<prefix>`, `<sha
 
   Then drop and re-create the procedures and table types from the admin script, as in the 6.0.0 notes: the procedures
   first (`<prefix>InsertEventsBatch_Events`, `<prefix>InsertOutboxBatch_<shard>`), then the types (`<prefix>EventsTableType`,
-  `<prefix>OutboxTableType`), whose `payload` is now `VARBINARY(MAX)`. Until then, payloads over 4,000 bytes are still
-  truncated by the old table types.
+  `<prefix>OutboxTableType`), whose `payload` is now `VARBINARY(MAX)`. Until then, payloads over 4,000 bytes are
+  rejected by the old table types.
 - **Postgres**, per outbox table. The check is unnamed in the script, so look its name up first:
 
   ```sql
