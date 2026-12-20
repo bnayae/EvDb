@@ -3,6 +3,61 @@
 All notable changes to EvDb are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Streams longer than one batch (300 events) can be read without a snapshot.** `GetEventsAsync` in the relational adapter
+  left each batch's reader open and ran the next batch's query on the same connection. Postgres threw
+  `NpgsqlOperationInProgressException: A command is already in progress`, and SQL Server without
+  `MultipleActiveResultSets=True` threw `There is already an open DataReader associated with this Connection`. Each batch's
+  reader is now disposed before the next query. The Postgres snapshot read also disposes its command and reader.
+- **Payloads and snapshot state are no longer size-limited.**
+  - SQL Server: the snapshot `state` column was `VARBINARY(8000)`; storing a bigger snapshot threw `String or binary data
+    would be truncated`. The event and outbox `payload` columns, and their table types, were `VARBINARY(4000)`, and the
+    adapter declared the table-valued parameter as `VARBINARY(4000)` too, so **a larger event or outbox payload was silently
+    truncated to 4,000 bytes**. All four are now `VARBINARY(MAX)`.
+  - Postgres: the outbox `payload` column had `CHECK (octet_length(payload) <= 4000)`; the upper bound is removed (the
+    non-empty check stays). Event payloads and snapshot state were already unbounded `JSON`.
+  - MongoDB is unchanged (16 MB per document, as before).
+
+### Upgrading an existing relational store
+
+New environments get the new columns from the admin scripts. An existing store keeps working with the old limits until
+it is altered. Names follow the 6.0.0 notes below (`<schema>`, `<prefix>`, `<shard>`).
+
+- **SQL Server.** A check constraint reads each column, so it is dropped and re-created around the `ALTER COLUMN`:
+
+  ```sql
+  ALTER TABLE <schema>.<prefix>snapshot DROP CONSTRAINT CK_<schema>_<prefix>snapshot_json_data_not_empty;
+  ALTER TABLE <schema>.<prefix>snapshot ALTER COLUMN state VARBINARY(MAX) NOT NULL;
+  ALTER TABLE <schema>.<prefix>snapshot ADD CONSTRAINT CK_<schema>_<prefix>snapshot_json_data_not_empty CHECK (LEN(state) > 0);
+
+  ALTER TABLE <schema>.<prefix>events DROP CONSTRAINT CK_<schema>_<prefix>event_json_data_not_empty;
+  ALTER TABLE <schema>.<prefix>events ALTER COLUMN payload VARBINARY(MAX) NOT NULL;
+  ALTER TABLE <schema>.<prefix>events ADD CONSTRAINT CK_<schema>_<prefix>event_json_data_not_empty CHECK (LEN(payload) > 0);
+
+  -- per outbox shard table
+  ALTER TABLE <schema>.<prefix><shard> DROP CONSTRAINT CK_<schema>_<prefix><shard>_json_data_not_empty;
+  ALTER TABLE <schema>.<prefix><shard> ALTER COLUMN payload VARBINARY(MAX) NOT NULL;
+  ALTER TABLE <schema>.<prefix><shard> ADD CONSTRAINT CK_<schema>_<prefix><shard>_json_data_not_empty CHECK (LEN(payload) > 0);
+  ```
+
+  Then drop and re-create the procedures and table types from the admin script, as in the 6.0.0 notes: the procedures
+  first (`<prefix>InsertEventsBatch_Events`, `<prefix>InsertOutboxBatch_<shard>`), then the types (`<prefix>EventsTableType`,
+  `<prefix>OutboxTableType`), whose `payload` is now `VARBINARY(MAX)`. Until then, payloads over 4,000 bytes are still
+  truncated by the old table types.
+- **Postgres**, per outbox table. The check is unnamed in the script, so look its name up first:
+
+  ```sql
+  SELECT conname FROM pg_constraint
+   WHERE conrelid = '<outbox>'::regclass AND contype = 'c'
+     AND pg_get_constraintdef(oid) LIKE '%<= 4000%';
+
+  ALTER TABLE <outbox> DROP CONSTRAINT <conname>;
+  ALTER TABLE <outbox> ADD CHECK (octet_length(payload) > 0);
+  ```
+
 ## [6.0.0] - Unreleased
 
 ### Breaking: CloudEvents compatibility

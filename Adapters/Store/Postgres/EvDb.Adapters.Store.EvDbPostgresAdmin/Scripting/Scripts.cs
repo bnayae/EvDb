@@ -119,7 +119,7 @@ internal static class Scripts
                 {Fields.Message.CapturedBy} VARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Message.CapturedAt} TIMESTAMPTZ NOT NULL,
                 {Fields.Message.StoredAt} TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP NOT NULL,
-                {Fields.Message.Payload} BYTEA NOT NULL CHECK (octet_length({Fields.Message.Payload}) > 0 AND octet_length({Fields.Message.Payload}) <= 4000),
+                {Fields.Message.Payload} BYTEA NOT NULL CHECK (octet_length({Fields.Message.Payload}) > 0),
             
                 PRIMARY KEY (
                         {Fields.Message.CapturedAt},
