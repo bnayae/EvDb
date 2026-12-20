@@ -3,7 +3,7 @@
 All notable changes to EvDb are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [6.0.1] - Unreleased
 
 ### Fixed
 
@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `NpgsqlOperationInProgressException: A command is already in progress`, and SQL Server without
   `MultipleActiveResultSets=True` threw `There is already an open DataReader associated with this Connection`. Each batch's
   reader is now disposed before the next query. The Postgres snapshot read also disposes its command and reader.
+  - Reads now match the 5.0.0 note that `MultipleActiveResultSets=True` is not required: the 5.0.0 change only covered
+    saves, and reading a long stream without MARS still failed until now.
+  - Existing tests missed it because a stream with views snapshots on every save, so its reads start near the tip, and the
+    shared SQL Server test connection string turns MARS on. New limit tests run on both providers with MARS off.
 - **Payloads and snapshot state are no longer size-limited.**
   - SQL Server: the snapshot `state` column was `VARBINARY(8000)`; storing a bigger snapshot threw `String or binary data
     would be truncated`. The event and outbox `payload` columns, and their table types, were `VARBINARY(4000)`, and the
@@ -60,7 +64,7 @@ or column refuses it. Names follow the 6.0.0 notes below (`<schema>`, `<prefix>`
   ALTER TABLE <outbox> ADD CHECK (octet_length(payload) > 0);
   ```
 
-## [6.0.0] - Unreleased
+## [6.0.0] - 2026-12-13
 
 ### Breaking: CloudEvents compatibility
 
