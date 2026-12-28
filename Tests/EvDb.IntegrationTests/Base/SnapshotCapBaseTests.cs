@@ -1,6 +1,7 @@
 namespace EvDb.Core.Tests;
 
 using System.Text;
+using System.Text.Json;
 using Xunit.Abstractions;
 
 /// <summary>
@@ -48,7 +49,9 @@ public abstract class SnapshotCapBaseTests : BaseIntegrationTests
     private static void AssertSnapshot(long expectedOffset, EvDbStoredSnapshotResult actual)
     {
         Assert.Equal(expectedOffset, actual.Offset);
-        Assert.Equal(Encoding.UTF8.GetString(StateOf(expectedOffset)), Encoding.UTF8.GetString(actual.State));
+        // Compare the JSON value, not the text: MongoDB round-trips the state through BSON.
+        using JsonDocument state = JsonDocument.Parse(actual.State);
+        Assert.Equal(expectedOffset, state.RootElement.GetProperty("o").GetInt64());
     }
 
     #endregion //  Helpers

@@ -398,11 +398,10 @@ internal sealed class EvDbMongoDBStorageAdapter : IEvDbStorageStreamAdapter, IEv
                                                 CancellationToken cancellation)
     {
         if (maxOffset is long cap)
-        {
             ArgumentOutOfRangeException.ThrowIfNegative(cap);
-            throw new NotSupportedException("maxOffset: implemented in a later task");
-        }
-        FilterDefinition<BsonDocument> filter = viewAddress.ToBsonFilter();
+        FilterDefinition<BsonDocument> filter = maxOffset is long max
+                                                    ? viewAddress.ToBsonFilter(max)
+                                                    : viewAddress.ToBsonFilter();
         if (_logger.IsEnabled(LogLevel.Trace))
             _logger.LogQuery(filter.ToJson());
 

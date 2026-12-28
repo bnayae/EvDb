@@ -247,6 +247,20 @@ public static class QueryProvider
         return filter;
     }
 
+    /// <summary>
+    /// The view's snapshots whose offset is at or below <paramref name="maxOffset"/>.
+    /// </summary>
+    public static FilterDefinition<BsonDocument> ToBsonFilter(this EvDbViewAddress address, long maxOffset)
+    {
+        FilterDefinition<BsonDocument> filter = Builders<BsonDocument>.Filter
+                                    .And(
+                                        address.ToBsonFilter(),
+                                        Builders<BsonDocument>.Filter
+                                            .Lte(Fields.Snapshot.Offset, maxOffset));
+
+        return filter;
+    }
+
     public static BsonDocument ToBsonFilter(this EvDbGetMessagesParameters parameters,
                                           ObjectId? continueAfter = null)
     {
