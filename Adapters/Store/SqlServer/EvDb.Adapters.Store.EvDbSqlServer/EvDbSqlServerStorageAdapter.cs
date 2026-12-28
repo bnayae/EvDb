@@ -122,7 +122,7 @@ internal class EvDbSqlServerStorageAdapter : EvDbRelationalStorageAdapter
             new SqlMetaData(Event.CapturedAt, SqlDbType.DateTimeOffset),
             new SqlMetaData(Event.TraceParent, SqlDbType.VarChar, 128),
             new SqlMetaData(Event.Baggage, SqlDbType.NVarChar, SqlMetaData.Max),
-            new SqlMetaData(Event.Payload, SqlDbType.VarBinary, 4000),
+            new SqlMetaData(Event.Payload, SqlDbType.VarBinary, SqlMetaData.Max),
             new SqlMetaData(Event.Headers, SqlDbType.NVarChar, SqlMetaData.Max)
         };
 
@@ -177,7 +177,7 @@ internal class EvDbSqlServerStorageAdapter : EvDbRelationalStorageAdapter
             new SqlMetaData(Message.TraceParent, SqlDbType.VarChar, 128),
             new SqlMetaData(Message.Baggage, SqlDbType.NVarChar, SqlMetaData.Max),
             new SqlMetaData(Message.SpecVersion, SqlDbType.VarChar, 16),
-            new SqlMetaData(Message.Payload, SqlDbType.VarBinary, 4000)
+            new SqlMetaData(Message.Payload, SqlDbType.VarBinary, SqlMetaData.Max)
         };
 
         EvDbTraceContext trace = EvDbTraceContext.FromActivity(Activity.Current);

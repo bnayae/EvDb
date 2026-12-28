@@ -223,12 +223,12 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
                                                             string query,
                                                             CancellationToken cancellation)
     {
-        var command = new NpgsqlCommand(query, (NpgsqlConnection)conn);
+        await using var command = new NpgsqlCommand(query, (NpgsqlConnection)conn);
         command.Parameters.AddWithValue(nameof(EvDbViewAddress.StreamType), viewAddress.StreamType);
         command.Parameters.AddWithValue(nameof(EvDbViewAddress.StreamId), viewAddress.StreamId);
         command.Parameters.AddWithValue(nameof(EvDbViewAddress.ViewName), viewAddress.ViewName);
 
-        NpgsqlDataReader reader =
+        await using NpgsqlDataReader reader =
             await command.ExecuteReaderAsync(CommandBehavior.SingleRow, cancellation);
         if (!await reader.ReadAsync())
             return EvDbStoredSnapshotResult.Empty;

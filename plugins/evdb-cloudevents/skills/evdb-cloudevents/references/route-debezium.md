@@ -14,7 +14,7 @@ Status: **verified end to end** with `quay.io/debezium/connect:3.7` against Post
   ```
 
 - Columns (snake_case): `id` (uuid), `stream_type`, `stream_id`, `offset`, `event_type`, `channel`, `message_type` (the full CloudEvents type on an `[EvDbCloudEvent]` stream), `serialize_type` (a media type, e.g. `application/json`), `traceparent`, `baggage`, `spec_version` (null without the attribute), `captured_by`, `captured_at` (timestamptz), `stored_at`, `payload`.
-- `payload` is **binary** (`BYTEA` in Postgres, `VARBINARY(4000)` in SQL Server). For a JSON media type it holds UTF-8 JSON bytes, exactly as the serializer wrote them (with the default options, PascalCase: `{"Amount":100}`). In MongoDB, JSON payloads are stored as a BSON document.
+- `payload` is **binary** (`BYTEA` in Postgres, `VARBINARY(MAX)` in SQL Server). For a JSON media type it holds UTF-8 JSON bytes, exactly as the serializer wrote them (with the default options, PascalCase: `{"Amount":100}`). In MongoDB, JSON payloads are stored as a BSON document.
 
 ## Why not Debezium's `CloudEventsConverter`
 

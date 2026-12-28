@@ -81,7 +81,7 @@ internal static class Scripts
                 {{Fields.Event.CapturedAt}} datetimeoffset NOT NULL,
                 {{Fields.Event.TraceParent}} VARCHAR(128) NULL,
                 {{Fields.Event.Baggage}} NVARCHAR(MAX) NULL,
-                {{Fields.Event.Payload}} VARBINARY(4000) NOT NULL,
+                {{Fields.Event.Payload}} VARBINARY(MAX) NOT NULL,
                 {{Fields.Event.Headers}} NVARCHAR(MAX) NULL
             );
         """;
@@ -145,7 +145,7 @@ internal static class Scripts
                 {Fields.Event.StoredAt} datetimeoffset DEFAULT SYSDATETIMEOFFSET() NOT NULL,
                 {Fields.Event.TraceParent} VARCHAR(128) NULL,
                 {Fields.Event.Baggage} NVARCHAR(MAX) NULL,
-                {Fields.Event.Payload} VARBINARY(4000) NOT NULL,
+                {Fields.Event.Payload} VARBINARY(MAX) NOT NULL,
                 {Fields.Event.Headers} NVARCHAR(MAX) NULL,
     
                 CONSTRAINT PK_{tblInitialWithoutSchema}event PRIMARY KEY (
@@ -194,7 +194,7 @@ internal static class Scripts
                 {{Fields.Message.TraceParent}} VARCHAR(128) NULL,
                 {{Fields.Message.Baggage}} NVARCHAR(MAX) NULL,
                 {{Fields.Message.SpecVersion}} VARCHAR(16) NULL,
-                {{Fields.Message.Payload}} VARBINARY(4000) NOT NULL
+                {{Fields.Message.Payload}} VARBINARY(MAX) NOT NULL
             );
         """;
 
@@ -222,7 +222,7 @@ internal static class Scripts
                 {Fields.Message.TraceParent} VARCHAR(128) NULL,
                 {Fields.Message.Baggage} NVARCHAR(MAX) NULL,
                 {Fields.Message.SpecVersion} VARCHAR(16) NULL,
-                {Fields.Message.Payload} VARBINARY(4000) NOT NULL,
+                {Fields.Message.Payload} VARBINARY(MAX) NOT NULL,
             
                 CONSTRAINT PK_{tblInitialWithoutSchema}{t} PRIMARY KEY (
                         {Fields.Message.StreamType}, 
@@ -307,7 +307,7 @@ internal static class Scripts
                 {Fields.Snapshot.StreamId} NVARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Snapshot.ViewName} NVARCHAR({DEFAULT_TEXT_LIMIT}) NOT NULL,
                 {Fields.Snapshot.Offset} BIGINT NOT NULL,
-                {Fields.Snapshot.State} VARBINARY(8000) NOT NULL,
+                {Fields.Snapshot.State} VARBINARY(MAX) NOT NULL,
                 {Fields.Snapshot.StoredAt} datetimeoffset DEFAULT SYSDATETIMEOFFSET() NOT NULL,
     
                 CONSTRAINT PK_{tblInitialWithoutSchema}snapshot PRIMARY KEY (
