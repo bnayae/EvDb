@@ -145,17 +145,19 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
                                                 CancellationToken cancellation)
     {
         if (maxOffset is long cap)
-        {
             ArgumentOutOfRangeException.ThrowIfNegative(cap);
-            throw new NotSupportedException("maxOffset: implemented in a later task");
-        }
         if (cancellation.IsCancellationRequested)
             return EvDbStoredSnapshotResult.Empty;
         await Task.Yield(); // Simulate async operation
 
         if (!_snapshotStorage.Store.TryGetValue(viewAddress, out IImmutableList<EvDbStoredSnapshotData>? storedSnapshot))
             return EvDbStoredSnapshotResult.Empty;
-        var last = storedSnapshot[^1];
+        // Snapshots are kept in insertion order, so the last match is the latest one.
+        EvDbStoredSnapshotData? last = maxOffset is long max
+                                        ? storedSnapshot.LastOrDefault(s => s.Offset <= max)
+                                        : storedSnapshot[^1];
+        if (last is null)
+            return EvDbStoredSnapshotResult.Empty;
         EvDbStoredSnapshotResult result = new(
             last.Offset,
             last.StoredAt,
@@ -183,7 +185,7 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
 
         _snapshotStorage = oldStorage with
         {
-            Store = oldStorage.Store.Add(address, storedSnapshot.Add(snapshotData))
+            Store = oldStorage.Store.SetItem(address, storedSnapshot.Add(snapshotData))
         };
     }
 
