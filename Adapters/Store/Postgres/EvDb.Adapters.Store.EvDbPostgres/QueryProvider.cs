@@ -164,6 +164,18 @@ internal static class QueryProvider
                 ORDER BY "{Fields.Snapshot.Offset}" DESC
                 LIMIT 1;
                 """,
+            GetSnapshotAtOrBefore = $"""
+                SELECT {Fields.Snapshot.State} as {Projection.Snapshot.State}, 
+                       {Fields.Snapshot.StoredAt} as {Projection.Snapshot.StoredAt},
+                        "{Fields.Snapshot.Offset}" as {Projection.Snapshot.Offset}
+                FROM {tabInitial}snapshot
+                WHERE {Fields.Snapshot.StreamType} = {Parameters.Snapshot.StreamType}
+                    AND {Fields.Snapshot.StreamId} = {Parameters.Snapshot.StreamId}
+                    AND {Fields.Snapshot.ViewName} = {Parameters.Snapshot.ViewName}
+                    AND "{Fields.Snapshot.Offset}" <= {Parameters.Snapshot.MaxOffset}
+                ORDER BY "{Fields.Snapshot.Offset}" DESC
+                LIMIT 1;
+                """,
             SaveSnapshot = $"""
             INSERT INTO {tabInitial}snapshot (
                         {Fields.Snapshot.Id},

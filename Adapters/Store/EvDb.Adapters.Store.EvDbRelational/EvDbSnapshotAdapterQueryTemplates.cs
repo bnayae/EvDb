@@ -13,6 +13,10 @@ public readonly partial record struct EvDbSnapshotAdapterQueryTemplates
     /// </summary>
     public string GetSnapshot { get; init; }
     /// <summary>
+    /// Get the latest snapshot whose offset is at or below the MaxOffset parameter.
+    /// </summary>
+    public string GetSnapshotAtOrBefore { get; init; }
+    /// <summary>
     /// SaveEvents snapshot.
     /// </summary>
     public string SaveSnapshot { get; init; }

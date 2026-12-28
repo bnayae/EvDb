@@ -229,20 +229,25 @@ public abstract class EvDbRelationalStorageAdapter :
     /// Gets the snapshotData.
     /// </summary>
     /// <param name="viewAddress">The view uniqueness.</param>
+    /// <param name="maxOffset">When set, the query is <see cref="EvDbSnapshotAdapterQueryTemplates.GetSnapshotAtOrBefore"/> and takes this value as its MaxOffset parameter.</param>
     /// <param name="conn">The connection.</param>
     /// <param name="query">The query.</param>
     /// <param name="cancellation"></param>
     /// <returns></returns>
     protected virtual async Task<EvDbStoredSnapshotResult> OnGetSnapshotAsync(
         EvDbViewAddress viewAddress,
+        long? maxOffset,
         DbConnection conn,
         string query,
         CancellationToken cancellation)
     {
+        object parameters = maxOffset is long max
+                                ? new { viewAddress.StreamType, viewAddress.StreamId, viewAddress.ViewName, MaxOffset = max }
+                                : viewAddress;
         EvDbStoredSnapshotResult? result =
                        await conn.QuerySingleOrDefaultAsync<EvDbStoredSnapshotResult>(
                                                 query,
-                                                viewAddress);
+                                                parameters);
         return result ?? EvDbStoredSnapshotResult.Empty;
     }
 
@@ -641,15 +646,14 @@ public abstract class EvDbRelationalStorageAdapter :
     {
         cancellation.ThrowIfCancellationRequested();
         if (maxOffset is long cap)
-        {
             ArgumentOutOfRangeException.ThrowIfNegative(cap);
-            throw new NotSupportedException("maxOffset: implemented in a later task");
-        }
 
-        string query = SnapshotQueries.GetSnapshot;
+        string query = maxOffset is null
+                            ? SnapshotQueries.GetSnapshot
+                            : SnapshotQueries.GetSnapshotAtOrBefore;
         _logger.LogQuery(query);
 
-        EvDbStoredSnapshotResult snapshot = await ExecuteSafe(conn => OnGetSnapshotAsync(viewAddress, conn, query, cancellation));
+        EvDbStoredSnapshotResult snapshot = await ExecuteSafe(conn => OnGetSnapshotAsync(viewAddress, maxOffset, conn, query, cancellation));
         return snapshot;
     }
 
