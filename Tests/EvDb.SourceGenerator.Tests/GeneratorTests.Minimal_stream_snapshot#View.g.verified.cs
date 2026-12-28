@@ -49,36 +49,4 @@ partial class View: EvDbViewBase
                 options)
     {
     }
-
-    public View(
-        EvDbStreamAddress address,
-        IEvDbTypedStorageSnapshotAdapter typedStorageAdapter, 
-        TimeProvider? timeProvider,
-        ILogger logger,
-        JsonSerializerOptions? options):
-                base (
-                    address, 
-                    typedStorageAdapter, 
-                    timeProvider, 
-                    logger,
-                    options)
-    {
-    }
-
-    public View(
-        EvDbStreamAddress address,
-        IEvDbTypedStorageSnapshotAdapter typedStorageAdapter, 
-        TimeProvider? timeProvider,
-        ILogger logger,
-        EvDbStoredSnapshotResult<int> snapshot, 
-        JsonSerializerOptions? options):
-            base (
-                address,
-                typedStorageAdapter,
-                timeProvider,
-                logger,
-                snapshot,
-                options)
-    {
-    }
 }

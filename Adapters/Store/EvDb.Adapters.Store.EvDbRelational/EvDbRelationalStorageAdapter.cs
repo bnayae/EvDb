@@ -659,7 +659,7 @@ public abstract class EvDbRelationalStorageAdapter :
         await ExecuteSafe(conn => OnStoreSnapshotAsync(conn, saveSnapshotQuery, snapshotData, cancellation));
     }
 
-    #endregion // IEvDbTypedStorageSnapshotAdapter Members
+    #endregion // IEvDbStorageSnapshotAdapter Members
 
     #region IsOccException
 

@@ -467,8 +467,7 @@ public partial class EvDbGenerator : BaseGenerator
             builder.AppendLine($$"""
                     internal partial class {{viewRef.ViewTypeName}}Factory: IEvDbViewFactory
                     { 
-                        private readonly IEvDbTypedStorageSnapshotAdapter? _typedStorageAdapter;                        
-                        private readonly IEvDbStorageSnapshotAdapter? _storageAdapter;                        
+                        private readonly IEvDbStorageSnapshotAdapter _storageAdapter;                        
                         private readonly ILogger _logger;
                              
                         
@@ -479,13 +478,9 @@ public partial class EvDbGenerator : BaseGenerator
                                         IServiceProvider serviceProvider,
                                         ILogger<{{viewRef.ViewTypeName}}> logger)
                         {
-                           _typedStorageAdapter = serviceProvider.GetKeyedService<IEvDbTypedStorageSnapshotAdapter>("{{streamType}}:{{viewRef.ViewPropName}}");
-                           if(_typedStorageAdapter == null)
-                           {
-                                _storageAdapter = 
-                                    serviceProvider.GetKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}:{{viewRef.ViewPropName}}") ??
-                                    serviceProvider.GetRequiredKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}");
-                            }
+                            _storageAdapter = 
+                                serviceProvider.GetKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}:{{viewRef.ViewPropName}}") ??
+                                serviceProvider.GetRequiredKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}");
                             _logger = logger;
                         } 
 
@@ -496,22 +491,13 @@ public partial class EvDbGenerator : BaseGenerator
                                                 JsonSerializerOptions? options, 
                                                 TimeProvider? timeProvider) 
                         {
-                            if(_typedStorageAdapter != null)
-                            {
-                                return new {{viewRef.ViewTypeName}}(
-                                                    address, 
-                                                    _typedStorageAdapter, 
-                                                    timeProvider, 
-                                                    _logger, 
-                                                    options);
-                            }
                             return new {{viewRef.ViewTypeName}}(
                                                     address, 
-                                                    _storageAdapter!, 
+                                                    _storageAdapter, 
                                                     timeProvider, 
                                                     _logger, 
                                                     options);
-                                            }
+                        }
                     
                         async Task<IEvDbViewStore> IEvDbViewFactory.GetAsync(
                                                 EvDbViewAddress viewAddress,
@@ -519,31 +505,7 @@ public partial class EvDbGenerator : BaseGenerator
                                                 TimeProvider? timeProvider,
                                                 CancellationToken cancellationToken)
                         {
-                            if(_typedStorageAdapter != null && _typedStorageAdapter.CanHandle<{{viewRef.ViewStateTypeFullName}}>(viewAddress))
-                            {
-                                EvDbStoredSnapshotResultBase snapData = await  _typedStorageAdapter.GetSnapshotAsync(viewAddress, cancellationToken);
-                              
-                                if(snapData == EvDbStoredSnapshotResultBase.None)
-                                {
-                                    return new {{viewRef.ViewTypeName}}(
-                                                viewAddress,
-                                                _typedStorageAdapter, 
-                                                timeProvider, 
-                                                _logger, 
-                                                options);
-                                }
-
-                                var typedSnapshot = (EvDbStoredSnapshotResult<{{viewRef.ViewStateTypeFullName}}>)snapData;
-                                
-                                return new {{viewRef.ViewTypeName}}(
-                                                viewAddress,
-                                                _typedStorageAdapter, 
-                                                timeProvider, 
-                                                _logger, 
-                                                typedSnapshot,
-                                                options);
-                            }                    
-                            EvDbStoredSnapshotResult snapshot = await _storageAdapter!.GetSnapshotAsync(viewAddress, cancellationToken);
+                            EvDbStoredSnapshotResult snapshot = await _storageAdapter.GetSnapshotAsync(viewAddress, cancellationToken);
                             return new {{viewRef.ViewTypeName}}(
                                                 viewAddress,
                                                 _storageAdapter, 

@@ -19,8 +19,7 @@ using Microsoft.Extensions.Logging;
 
 internal partial class ViewFactory: IEvDbViewFactory
 { 
-    private readonly IEvDbTypedStorageSnapshotAdapter? _typedStorageAdapter;                        
-    private readonly IEvDbStorageSnapshotAdapter? _storageAdapter;                        
+    private readonly IEvDbStorageSnapshotAdapter _storageAdapter;                        
     private readonly ILogger _logger;
          
     
@@ -31,13 +30,9 @@ internal partial class ViewFactory: IEvDbViewFactory
                     IServiceProvider serviceProvider,
                     ILogger<View> logger)
     {
-       _typedStorageAdapter = serviceProvider.GetKeyedService<IEvDbTypedStorageSnapshotAdapter>("tests:generator:Count");
-       if(_typedStorageAdapter == null)
-       {
-            _storageAdapter = 
-                serviceProvider.GetKeyedService<IEvDbStorageSnapshotAdapter>("tests:generator:Count") ??
-                serviceProvider.GetRequiredKeyedService<IEvDbStorageSnapshotAdapter>("tests:generator");
-        }
+        _storageAdapter = 
+            serviceProvider.GetKeyedService<IEvDbStorageSnapshotAdapter>("tests:generator:Count") ??
+            serviceProvider.GetRequiredKeyedService<IEvDbStorageSnapshotAdapter>("tests:generator");
         _logger = logger;
     } 
 
@@ -48,22 +43,13 @@ internal partial class ViewFactory: IEvDbViewFactory
                             JsonSerializerOptions? options, 
                             TimeProvider? timeProvider) 
     {
-        if(_typedStorageAdapter != null)
-        {
-            return new View(
-                                address, 
-                                _typedStorageAdapter, 
-                                timeProvider, 
-                                _logger, 
-                                options);
-        }
         return new View(
                                 address, 
-                                _storageAdapter!, 
+                                _storageAdapter, 
                                 timeProvider, 
                                 _logger, 
                                 options);
-                        }
+    }
 
     async Task<IEvDbViewStore> IEvDbViewFactory.GetAsync(
                             EvDbViewAddress viewAddress,
@@ -71,31 +57,7 @@ internal partial class ViewFactory: IEvDbViewFactory
                             TimeProvider? timeProvider,
                             CancellationToken cancellationToken)
     {
-        if(_typedStorageAdapter != null && _typedStorageAdapter.CanHandle<int>(viewAddress))
-        {
-            EvDbStoredSnapshotResultBase snapData = await  _typedStorageAdapter.GetSnapshotAsync(viewAddress, cancellationToken);
-          
-            if(snapData == EvDbStoredSnapshotResultBase.None)
-            {
-                return new View(
-                            viewAddress,
-                            _typedStorageAdapter, 
-                            timeProvider, 
-                            _logger, 
-                            options);
-            }
-
-            var typedSnapshot = (EvDbStoredSnapshotResult<int>)snapData;
-            
-            return new View(
-                            viewAddress,
-                            _typedStorageAdapter, 
-                            timeProvider, 
-                            _logger, 
-                            typedSnapshot,
-                            options);
-        }                    
-        EvDbStoredSnapshotResult snapshot = await _storageAdapter!.GetSnapshotAsync(viewAddress, cancellationToken);
+        EvDbStoredSnapshotResult snapshot = await _storageAdapter.GetSnapshotAsync(viewAddress, cancellationToken);
         return new View(
                             viewAddress,
                             _storageAdapter, 

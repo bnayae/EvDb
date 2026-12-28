@@ -6,8 +6,6 @@ namespace EvDb.Core;
 
 public abstract class EvDbView<TState> : EvDbView, IEvDbViewStore<TState>
 {
-    private readonly IEvDbTypedStorageSnapshotAdapter? _typedStorageAdapter;
-
     #region Ctor
 
     protected EvDbView(
@@ -27,46 +25,7 @@ public abstract class EvDbView<TState> : EvDbView, IEvDbViewStore<TState>
         }
     }
 
-    protected EvDbView(
-        EvDbViewAddress address,
-        EvDbStoredSnapshotResult<TState> snapshot,
-        IEvDbTypedStorageSnapshotAdapter typedStorageAdapter,
-        TimeProvider? timeProvider,
-        ILogger logger,
-        JsonSerializerOptions? options) :
-        base(address, null, timeProvider, logger, options, snapshot.StoredAt, snapshot.Offset)
-    {
-        if (snapshot.Offset == 0)
-            State = DefaultState;
-        else
-            State = snapshot.State;
-
-        _typedStorageAdapter = typedStorageAdapter;
-    }
-
     #endregion //  Ctor
-
-    #region OnCustomSave
-
-#if TYPED_STORAGE_ADAPTER
-   protected override async Task<bool> OnCustomSave(CancellationToken cancellation)
-
-    {
-        if (_typedStorageAdapter == null || !_typedStorageAdapter.CanHandle<TState>(Address))
-            return false;
-
-        var snapshotData = new EvDbStoredSnapshotData<TState>(
-                                        Address,
-                                        MemoryOffset,
-                                        StoreOffset,
-                                        State);
-
-        await _typedStorageAdapter.StoreSnapshotAsync(snapshotData, cancellation);
-        return true;
-    }
-#endif
-
-    #endregion //  OnCustomSave
 
     protected abstract TState DefaultState { get; }
 
@@ -178,23 +137,6 @@ public abstract class EvDbView : IEvDbViewStore
     public abstract EvDbStoredSnapshotData GetSnapshotData();
 
 
-    #region OnCustomSave
-
-#if TYPED_STORAGE_ADAPTER
-    /// <summary>
-    /// Enable manual save of the snapshot.
-    /// </summary>
-    /// <param name="cancellation"></param>
-    /// <returns>
-    /// false: will use the default snapshot adapter to operate the save.
-    /// true: assumed the snapshot was saved by the alternative implementation.
-    /// </returns>
-    protected abstract Task<bool> OnCustomSave(CancellationToken cancellation);
-    
-#endif
-
-    #endregion //  OnCustomSave
-
     #region SaveAsync
 
     async Task IEvDbViewStore.SaveAsync(CancellationToken cancellation)
@@ -213,11 +155,7 @@ public abstract class EvDbView : IEvDbViewStore
         using var activity = _trace.StartActivity(tags, "EvDb.View.Store");
         using var duration = _sysMeters.MeasureStoreSnapshotsDuration(tags);
 
-#if TYPED_STORAGE_ADAPTER
-        await TypedStoreSnapshotAsync();
-#else
         await StoreSnapshotAsync();
-#endif // TYPED_STORAGE_ADAPTER
 
         _sysMeters.SnapshotStored.Add(1, tags);
 
@@ -232,21 +170,6 @@ public abstract class EvDbView : IEvDbViewStore
             EvDbStoredSnapshotData data = GetSnapshotData();
             await _storageAdapter.StoreSnapshotAsync(data, cancellation);
         }
-
-        #region Task TypedStoreSnapshotAsync(){...}
-
-#if TYPED_STORAGE_ADAPTER
-        async Task TypedStoreSnapshotAsync()
-        {
-            bool saved = await OnCustomSave(cancellation);
-            if (!saved)
-            {
-                await StoreSnapshotAsync();
-            }
-        }
-#endif // TYPED_STORAGE_ADAPTER
-
-        #endregion //  Task TypedStoreSnapshotAsync(){...}
     }
 
     #endregion //  StoreAsync
