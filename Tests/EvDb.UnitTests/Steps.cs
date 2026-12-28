@@ -45,6 +45,37 @@ internal static class Steps
                 IEvDbStorageAdapter storageAdapter,
                 TimeProvider? timeProvider)
     {
+        IServiceProvider sp = CreateServiceProvider(storageAdapter, timeProvider);
+        IEvDbSchoolStreamFactory factory = sp.GetRequiredService<IEvDbSchoolStreamFactory>();
+        return factory;
+    }
+
+    #endregion // CreateFactory
+
+    #region GivenViewFactory
+
+    /// <summary>
+    /// Resolves the generated view factory of one view of the school stream,
+    /// wired to <paramref name="storageAdapter"/> as its snapshot adapter.
+    /// </summary>
+    public static (IEvDbViewFactory ViewFactory, EvDbStreamTypeName StreamType) GivenViewFactory(
+                IEvDbStorageAdapter storageAdapter,
+                string viewPropName)
+    {
+        IServiceProvider sp = CreateServiceProvider(storageAdapter, null);
+        IEvDbSchoolStreamFactory factory = sp.GetRequiredService<IEvDbSchoolStreamFactory>();
+        var viewFactory = sp.GetRequiredKeyedService<IEvDbViewFactory>($"{factory.StreamType}:{viewPropName}");
+        return (viewFactory, factory.StreamType);
+    }
+
+    #endregion // GivenViewFactory
+
+    #region CreateServiceProvider
+
+    private static IServiceProvider CreateServiceProvider(
+                IEvDbStorageAdapter storageAdapter,
+                TimeProvider? timeProvider)
+    {
         var builder = CoconaApp.CreateBuilder();
         var services = builder.Services;
         services.AddSingleton(storageAdapter);
@@ -56,12 +87,10 @@ internal static class Steps
                   x.Services.AddKeyedScoped<IEvDbStorageSnapshotAdapter>(x.Address.ToString(), (_, _) => storageAdapter);
               });
         services.AddSingleton<TimeProvider>(timeProvider ?? TimeProvider.System);
-        var sp = services.BuildServiceProvider();
-        IEvDbSchoolStreamFactory factory = sp.GetRequiredService<IEvDbSchoolStreamFactory>();
-        return factory;
+        return services.BuildServiceProvider();
     }
 
-    #endregion // CreateFactory
+    #endregion // CreateServiceProvider
 
     #region GivenLocalAggerate
 
@@ -221,7 +250,7 @@ internal static class Steps
         IEvDbStorageAdapter storageAdapter)
     {
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.Ignored, A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.Ignored, A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily(() => Task.FromResult(EvDbStoredSnapshotResult.Empty));
 
         return input;
@@ -265,7 +294,7 @@ internal static class Steps
         Func<string, long> getSnapshotOffset)
     {
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StudentStatsView.ViewName), A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StudentStatsView.ViewName), A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily<EvDbStoredSnapshotResult>(() =>
                 {
                     long offset = getSnapshotOffset(StudentStatsView.ViewName);
@@ -274,7 +303,7 @@ internal static class Steps
                 });
 
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StatsView.ViewName), A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StatsView.ViewName), A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily<EvDbStoredSnapshotResult>(() =>
                 {
                     long offset = getSnapshotOffset(StatsView.ViewName);
@@ -283,7 +312,7 @@ internal static class Steps
                 });
 
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == MinEventIntervalSecondsView.ViewName), A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == MinEventIntervalSecondsView.ViewName), A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily<EvDbStoredSnapshotResult>(() =>
                 {
                     long offset = getSnapshotOffset(MinEventIntervalSecondsView.ViewName);

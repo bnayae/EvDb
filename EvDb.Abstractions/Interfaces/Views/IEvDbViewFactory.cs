@@ -15,5 +15,6 @@ public interface IEvDbViewFactory
         EvDbViewAddress address,
         JsonSerializerOptions? options,
         TimeProvider? timeProvider = null,
+        long? maxOffset = null,
         CancellationToken cancellationToken = default);
 }

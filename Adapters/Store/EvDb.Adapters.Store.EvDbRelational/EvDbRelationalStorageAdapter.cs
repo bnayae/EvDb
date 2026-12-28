@@ -636,9 +636,15 @@ public abstract class EvDbRelationalStorageAdapter :
     /// <exception cref="System.NotImplementedException"></exception>
     async Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(
         EvDbViewAddress viewAddress,
+        long? maxOffset,
         CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        if (maxOffset is long cap)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(cap);
+            throw new NotSupportedException("maxOffset: implemented in a later task");
+        }
 
         string query = SnapshotQueries.GetSnapshot;
         _logger.LogQuery(query);

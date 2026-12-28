@@ -141,8 +141,14 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
     /// </summary>
     async Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(
                                                 EvDbViewAddress viewAddress,
+                                                long? maxOffset,
                                                 CancellationToken cancellation)
     {
+        if (maxOffset is long cap)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(cap);
+            throw new NotSupportedException("maxOffset: implemented in a later task");
+        }
         if (cancellation.IsCancellationRequested)
             return EvDbStoredSnapshotResult.Empty;
         await Task.Yield(); // Simulate async operation

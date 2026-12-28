@@ -56,7 +56,7 @@ public abstract class EvDbView<TState> : EvDbView, IEvDbViewStore<TState>
         {
         }
 
-        Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(EvDbViewAddress viewAddress, CancellationToken cancellation)
+        Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(EvDbViewAddress viewAddress, long? maxOffset, CancellationToken cancellation)
         {
             throw new NotImplementedException();
         }

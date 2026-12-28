@@ -394,8 +394,14 @@ internal sealed class EvDbMongoDBStorageAdapter : IEvDbStorageStreamAdapter, IEv
     /// </summary>
     async Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(
                                                 EvDbViewAddress viewAddress,
+                                                long? maxOffset,
                                                 CancellationToken cancellation)
     {
+        if (maxOffset is long cap)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(cap);
+            throw new NotSupportedException("maxOffset: implemented in a later task");
+        }
         FilterDefinition<BsonDocument> filter = viewAddress.ToBsonFilter();
         if (_logger.IsEnabled(LogLevel.Trace))
             _logger.LogQuery(filter.ToJson());

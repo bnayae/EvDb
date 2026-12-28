@@ -503,9 +503,10 @@ public partial class EvDbGenerator : BaseGenerator
                                                 EvDbViewAddress viewAddress,
                                                 JsonSerializerOptions? options,
                                                 TimeProvider? timeProvider,
+                                                long? maxOffset,
                                                 CancellationToken cancellationToken)
                         {
-                            EvDbStoredSnapshotResult snapshot = await _storageAdapter.GetSnapshotAsync(viewAddress, cancellationToken);
+                            EvDbStoredSnapshotResult snapshot = await _storageAdapter.GetSnapshotAsync(viewAddress, maxOffset, cancellationToken);
                             return new {{viewRef.ViewTypeName}}(
                                                 viewAddress,
                                                 _storageAdapter, 

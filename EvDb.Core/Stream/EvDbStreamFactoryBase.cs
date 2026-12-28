@@ -93,7 +93,7 @@ public abstract class EvDbStreamFactoryBase<T> : IEvDbStreamFactory<T>
             EvDbViewAddress viewAddress = new(address, viewFactory.ViewName);
             using var snapActivity = _trace.StartActivity(tags, "EvDb.Factory.GetSnapshot")
                                            ?.AddTag(TAG_VIEW_NAME, viewAddress.ViewName);
-            IEvDbViewStore view = await viewFactory.GetAsync(viewAddress, Options, TimeProvider, cancellationToken);
+            IEvDbViewStore view = await viewFactory.GetAsync(viewAddress, Options, TimeProvider, cancellationToken: cancellationToken);
             return view;
         }
 
