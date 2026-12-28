@@ -3,6 +3,38 @@
 All notable changes to EvDb are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [7.0.0] - Unreleased
+
+### Breaking: snapshot reads at an offset, typed snapshot adapter removed
+
+This release prepares time travel (replaying a stream from a past offset). Snapshot reads can be capped at an offset, and
+the typed snapshot storage adapter, which had no known users, is removed. No storage schema changes.
+
+- **Snapshot reads take an optional cap.** `IEvDbStorageSnapshotAdapter.GetSnapshotAsync(viewAddress, long? maxOffset = null,
+  CancellationToken cancellation = default)` returns the latest snapshot whose offset is at or below `maxOffset`, or the
+  empty snapshot (offset 0) when there is none. Without `maxOffset` it returns the latest snapshot, as before. A negative
+  `maxOffset` throws `ArgumentOutOfRangeException`. Postgres, SQL Server, MongoDB and the Testing adapter implement it; the
+  existing snapshot primary key (Postgres, SQL Server) and `evb_snapshots_idx` (MongoDB) cover the query.
+- **`IEvDbViewFactory.GetAsync` takes the same optional `maxOffset`** (before the `CancellationToken`), and the generated
+  view factories pass it to the snapshot adapter. Loading a stream with `IEvDbStreamFactory<T>.GetAsync` is unchanged.
+- **The typed snapshot storage adapter is removed:** `IEvDbTypedStorageSnapshotAdapter`,
+  `IEvDbTypedSnapshotStorageAdapterFactory`, `EvDbTypedStorageStreamAdapter`, `EvDbStoredSnapshotResult<TState>` and
+  `EvDbStoredSnapshotData<TState>`, and the generated views' constructors that took the typed adapter. Its save path had
+  been compiled out (`TYPED_STORAGE_ADAPTER`) and its DI registrations commented out, so only reads ever ran.
+  `EvDbStoredSnapshotResultBase` and `EvDbStoredSnapshotDataBase` stay.
+
+### Fixed
+
+- **The Testing adapter keeps more than one snapshot per view.** Storing a second snapshot for the same view threw
+  `An element with the same key but a different value already exists`.
+
+### Upgrading from 6.x
+
+- A custom `IEvDbStorageSnapshotAdapter` must add the `long? maxOffset` parameter and honor it.
+- Code that calls `GetSnapshotAsync` or `IEvDbViewFactory.GetAsync` with the `CancellationToken` as a positional argument
+  no longer compiles; name it (`cancellation:` / `cancellationToken:`).
+- Code that used the typed snapshot adapter must move to `IEvDbStorageSnapshotAdapter`.
+
 ## [6.0.1] - Unreleased
 
 ### Fixed
