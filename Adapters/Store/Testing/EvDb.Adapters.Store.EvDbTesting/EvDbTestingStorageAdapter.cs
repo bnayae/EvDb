@@ -93,11 +93,21 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
         long toOffset,
         [EnumeratorCancellation] CancellationToken cancellation)
     {
-        await Task.CompletedTask;
-        throw new NotSupportedException("GetMessagesAsync");
-        #pragma warning disable CS0162 // Unreachable code detected
-        yield break;
-        #pragma warning restore CS0162
+        if (cancellation.IsCancellationRequested)
+            yield break;
+        await Task.Yield(); // Simulate async operation
+        if (_streamStorage.Store.TryGetValue(address, out EvDbTestingStreamData? storedStream))
+        {
+            var messages = storedStream.Messages
+                                       .Where(m => m.ShardName == shard &&
+                                                   m.StreamCursor.Offset >= fromOffset &&
+                                                   m.StreamCursor.Offset <= toOffset)
+                                       .OrderBy(m => m.StreamCursor.Offset);
+            foreach (EvDbMessage message in messages)
+            {
+                yield return message;
+            }
+        }
     }
 
     #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
