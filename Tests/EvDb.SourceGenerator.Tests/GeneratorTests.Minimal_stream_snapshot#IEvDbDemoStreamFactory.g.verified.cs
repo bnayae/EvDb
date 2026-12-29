@@ -16,4 +16,26 @@ namespace EvDb.GeneratorTests;
 
 public interface IEvDbDemoStreamFactory: IEvDbStreamFactory<IEvDbDemoStream>
 { 
+    /// <summary>
+    /// Travel through a stream's history, one step per event, starting at `startingOffset`.
+    /// Each step holds the event, the views right after it, and the outbox messages it produced.
+    /// Nothing is written to the storage.
+    /// ⚠ the step's views are live: the same object on every step, folded in place on the next step.
+    /// With selected views, the views that were not selected stay at their empty state.
+    /// </summary>
+    /// <typeparam name="TId"></typeparam>
+    /// <param name="streamId">
+    /// The stream identifier.
+    /// It's the dynamic part of the stream address along with the static part of `address` 
+    /// </param>
+    /// <param name="startingOffset">The offset of the first step (offsets start at 1).</param>
+    /// <param name="options">The Time Travel options (`EvDbTimeTravelOptions.Default` when null).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns></returns>
+    IAsyncEnumerable<EvDbTimeTravelStep<EvDbDemoStreamViews>> GetTimeTravelAsync<TId>(
+        TId streamId,
+        long startingOffset,
+        EvDbTimeTravelOptions? options = null,
+        CancellationToken cancellationToken = default)
+        where TId : notnull;
 }

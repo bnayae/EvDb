@@ -9,6 +9,7 @@ using System.Text.Json;
 // ####################  GENERATED AT: {scrubbed} ####################
 using EvDb.Core;
 namespace EvDb.GeneratorTests;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -66,4 +67,32 @@ partial class DemoStreamFactory: EvDbStreamFactoryBase<IEvDbDemoStream>,
     }
 
     #endregion // OnCreate                    
+
+    #region GetTimeTravelAsync
+
+    async IAsyncEnumerable<EvDbTimeTravelStep<EvDbDemoStreamViews>> IEvDbDemoStreamFactory.GetTimeTravelAsync<TId>(
+            TId streamId,
+            long startingOffset,
+            EvDbTimeTravelOptions? options,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            yield break;
+
+        IAsyncEnumerable<EvDbTimeTravelStep<IImmutableList<IEvDbViewStore>>> steps =
+            GetTimeTravelCoreAsync(
+                    streamId.ToString()!,
+                    startingOffset,
+                    options ?? EvDbTimeTravelOptions.Default,
+                    cancellationToken);
+
+        EvDbDemoStreamViews? views = null;
+        await foreach (EvDbTimeTravelStep<IImmutableList<IEvDbViewStore>> step in steps)
+        {
+            views ??= new EvDbDemoStreamViews(step.Views);
+            yield return new EvDbTimeTravelStep<EvDbDemoStreamViews>(step.Event, views, step.Messages);
+        }
+    }
+
+    #endregion // GetTimeTravelAsync
 }

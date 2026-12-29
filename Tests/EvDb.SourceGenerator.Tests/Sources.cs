@@ -129,4 +129,68 @@ internal static class Sources
         [WalletEvents, WalletMessages(depositType), WalletOutbox, WalletFactory(cloudEventAttribute, streamType)];
 
     #endregion // Wallet (CloudEvents)
+
+    #region Wallet (Shards)
+
+    /// <summary>The wallet outbox shards: <c>deposits</c> and <c>withdrawals</c>, plus <paramref name="additionalShards"/>.</summary>
+    public static string WalletShards(string additionalShards = "") => $$"""
+        using EvDb.Core;
+
+        namespace EvDb.GeneratorTests.Wallet;
+
+        [EvDbOutboxShards]
+        public abstract class WalletShards
+        {
+            public static readonly EvDbShardName Deposits = "deposits";
+            public static readonly EvDbShardName Withdrawals = "withdrawals";
+            {{additionalShards}}
+        }
+        """;
+
+    public const string WalletShardedOutbox = """
+        using EvDb.Core;
+
+        namespace EvDb.GeneratorTests.Wallet;
+
+        [EvDbAttachMessageType<Deposit>]
+        [EvDbAttachMessageType<Withdraw>]
+        [EvDbOutbox<WalletStreamFactory, WalletShards>]
+        public partial class WalletOutbox
+        {
+        }
+        """;
+
+    /// <summary>A full wallet stream with a sharded outbox; <paramref name="additionalShards"/> are added to <c>WalletShards</c>.</summary>
+    public static string[] WalletShardedStream(string additionalShards = "") =>
+        [WalletEvents, WalletMessages(), WalletShards(additionalShards), WalletShardedOutbox, WalletFactory(string.Empty)];
+
+    /// <summary>
+    /// A wallet stream whose outbox is a hand-written <c>IEvDbOutboxProducer</c>
+    /// (no <c>[EvDbOutbox]</c>), so there is no generated shard list.
+    /// </summary>
+    public static readonly string[] WalletHandWrittenOutboxStream =
+    [
+        WalletEvents,
+        """
+        using System.Collections.Immutable;
+        using EvDb.Core;
+        using Microsoft.Extensions.Logging;
+
+        namespace EvDb.GeneratorTests.Wallet;
+
+        public class WalletOutbox : IEvDbOutboxProducer
+        {
+            public WalletOutbox(ILogger logger, EvDbWalletStream stream)
+            {
+            }
+
+            void IEvDbOutboxProducer.OnProduceOutboxMessages(EvDbEvent e, IImmutableList<IEvDbViewStore> views)
+            {
+            }
+        }
+        """,
+        WalletFactory(string.Empty)
+    ];
+
+    #endregion // Wallet (Shards)
 }

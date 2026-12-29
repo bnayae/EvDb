@@ -133,6 +133,31 @@ public abstract class EvDbStreamFactoryBase<T> : IEvDbStreamFactory<T>
 
     #endregion // GetEventsAsync
 
+    #region GetTimeTravelCoreAsync
+
+    /// <summary>
+    /// Replays a stream from <paramref name="startingOffset"/>, one step per event:
+    /// the event, the views right after it, and the outbox messages it produced.
+    /// Nothing is written to the storage.
+    /// </summary>
+    /// <param name="streamId">The stream identifier.</param>
+    /// <param name="startingOffset">The offset of the first step (offsets start at 1).</param>
+    /// <param name="options">The Time Travel options.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>
+    /// The steps; <see cref="EvDbTimeTravelStep{TViews}.Views"/> is the same live list on every step.
+    /// </returns>
+    protected IAsyncEnumerable<EvDbTimeTravelStep<IImmutableList<IEvDbViewStore>>> GetTimeTravelCoreAsync(
+        string streamId,
+        long startingOffset,
+        EvDbTimeTravelOptions options,
+        CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
+    #endregion // GetTimeTravelCoreAsync
+
     #region OnCreateAsync
 
     protected abstract T OnCreate(
@@ -160,5 +185,15 @@ public abstract class EvDbStreamFactoryBase<T> : IEvDbStreamFactory<T>
     protected abstract IEvDbViewFactory[] ViewFactories { get; }
 
     #endregion // ViewFactories
+
+    #region OutboxShards
+
+    /// <summary>
+    /// The shards (tables/collections) the stream's outbox writes to.
+    /// Empty when the stream has no generated outbox.
+    /// </summary>
+    protected virtual IImmutableList<EvDbShardName> OutboxShards => ImmutableList<EvDbShardName>.Empty;
+
+    #endregion // OutboxShards
 }
 
