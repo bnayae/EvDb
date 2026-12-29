@@ -1,6 +1,6 @@
 # Time Travel, part 2: read-only stream
 
-> **Status: Draft, decisions in, awaiting approval.** Part 2 of eventualize-js parity for Time Travel.
+> **Status: Approved.** Part 2 of eventualize-js parity for Time Travel.
 > Part 1 (snapshot reads capped at an offset) is
 > [2026-12-28-replay-parity-snapshot-cap-design.md](2026-12-28-replay-parity-snapshot-cap-design.md), PR #15.
 > Terms follow [GLOSSARY.md](../../../GLOSSARY.md). Ships in 7.0.0 with part 1.
