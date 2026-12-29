@@ -260,8 +260,9 @@ A non-generic method on `EvDbStreamFactoryBase<T>`, written once:
       on that.
    2. If the batch has events at or after `startingOffset`, read that part of
       the range with one `GetMessagesAsync` per shard. Set `ShardName`, then
-      group the messages by offset. Within one offset, keep shard order and
-      then storage order.
+      group the messages by offset. Within one offset, keep shard order, then
+      channel, then message type. Every adapter returns this order; no store
+      records insertion order.
    3. For each event, apply it to the selected views. If
       `offset >= startingOffset`, yield a step.
    4. Set `next` = last offset + 1.
