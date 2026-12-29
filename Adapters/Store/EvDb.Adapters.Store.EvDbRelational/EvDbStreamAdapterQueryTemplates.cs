@@ -21,6 +21,10 @@ public readonly partial record struct EvDbStreamAdapterQueryTemplates
     /// </summary>
     public string GetMessages { get; init; }
     /// <summary>
+    /// Get a stream's messages by offset range.
+    /// </summary>
+    public string GetMessagesOfStream { get; init; }
+    /// <summary>
     /// Save Events.
     /// </summary>
     public string SaveEvents { get; init; }

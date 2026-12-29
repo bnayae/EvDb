@@ -482,11 +482,31 @@ public abstract class EvDbRelationalStorageAdapter :
         long toOffset,
         [EnumeratorCancellation] CancellationToken cancellation)
     {
-        await Task.CompletedTask;
-        throw new NotSupportedException("GetMessagesAsync");
-        #pragma warning disable CS0162 // Unreachable code detected
-        yield break;
-        #pragma warning restore CS0162
+        cancellation.ThrowIfCancellationRequested();
+        string query = string.Format(StreamQueries.GetMessagesOfStream, shard);
+        _logger.LogQuery(query);
+
+        var parameters = new { StreamType = address.StreamType.Value, address.StreamId, FromOffset = fromOffset, ToOffset = toOffset };
+        using DbConnection conn = await InitAsync();
+        DbDataReader? openedReader = null;
+        try
+        {
+            openedReader = await conn.ExecuteReaderAsync(query, parameters);
+        }
+        catch (Exception ex) when (IsUndefinedTableException(ex))
+        {
+            // A shard whose table was never created holds no messages.
+        }
+        if (openedReader is null)
+            yield break;
+
+        await using DbDataReader reader = openedReader;
+        var parser = RecordParserFactory.CreateParser(reader);
+        while (!cancellation.IsCancellationRequested &&
+               await reader.ReadAsync(cancellation))
+        {
+            yield return parser.ParseMessage();
+        }
     }
 
     #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
@@ -697,4 +717,14 @@ public abstract class EvDbRelationalStorageAdapter :
     protected abstract bool IsOccException(Exception exception);
 
     #endregion //  IsOccException
+
+    #region IsUndefinedTableException
+
+    /// <summary>
+    /// Determines whether the exception means the queried table does not exist.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    protected abstract bool IsUndefinedTableException(Exception exception);
+
+    #endregion //  IsUndefinedTableException
 }

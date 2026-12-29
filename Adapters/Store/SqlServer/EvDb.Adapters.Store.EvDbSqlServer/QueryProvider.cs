@@ -76,6 +76,32 @@ internal static class QueryProvider
                          {{Fields.Message.MessageType}} ASC, 
                          {{Fields.Event.Id}} ASC;
                 """,
+            GetMessagesOfStream = $$"""
+                SELECT
+                    {{Fields.Message.Id}} as {{Projection.Message.Id}},
+                    {{Fields.Message.StreamType}} as {{Projection.Message.StreamType}},
+                    {{Fields.Message.StreamId}} as {{Projection.Message.StreamId}},
+                    {{Fields.Message.Offset}} as {{Projection.Message.Offset}},
+                    {{Fields.Message.EventType}} as {{Projection.Message.EventType}},
+                    {{Fields.Message.MessageType}} as {{Projection.Message.MessageType}},
+                    {{Fields.Message.CapturedAt}} as {{Projection.Message.CapturedAt}},
+                    {{Fields.Message.StoredAt}} as {{Projection.Message.StoredAt}},
+                    {{Fields.Message.CapturedBy}} as {{Projection.Message.CapturedBy}},
+                    {{Fields.Message.Channel}} as {{Projection.Message.Channel}},
+                    {{Fields.Message.SerializeType}} as {{Projection.Message.SerializeType}},
+                    {{Fields.Message.TraceParent}} as {{Projection.Message.TraceParent}},
+                    {{Fields.Message.Baggage}} as {{Projection.Message.Baggage}},
+                    {{Fields.Message.SpecVersion}} as {{Projection.Message.SpecVersion}},
+                    {{Fields.Message.Payload}} as {{Projection.Message.Payload}}
+                FROM {{tblInitial}}{0} WITH (READCOMMITTEDLOCK)
+                WHERE {{Fields.Message.StreamType}} = {{Parameters.Message.StreamType}}
+                    AND {{Fields.Message.StreamId}} = {{Parameters.Message.StreamId}}
+                    AND {{Fields.Message.Offset}} BETWEEN {{Parameters.Message.FromOffset}} AND {{Parameters.Message.ToOffset}}
+                ORDER BY {{Fields.Message.Offset}} ASC,
+                         {{Fields.Message.Channel}} ASC,
+                         {{Fields.Message.MessageType}} ASC,
+                         {{Fields.Event.Id}} ASC;
+                """,
             // take a look at https://www.learndapper.com/saving-data/insert
             SaveEvents = $"{tblInitial}InsertEventsBatch_Events",
             SaveToOutbox = $$"""{{tblInitial}}InsertOutboxBatch_{0}"""

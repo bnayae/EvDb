@@ -349,4 +349,15 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
     }
 
     #endregion //  IsOccException
+
+    #region IsUndefinedTableException
+
+    protected override bool IsUndefinedTableException(Exception exception)
+    {
+        bool result = exception is PostgresException postgresException &&
+                 postgresException.SqlState == PostgresErrorCodes.UndefinedTable;
+        return result;
+    }
+
+    #endregion //  IsUndefinedTableException
 }
