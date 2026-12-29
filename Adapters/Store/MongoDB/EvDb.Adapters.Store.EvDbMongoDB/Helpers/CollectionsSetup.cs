@@ -128,18 +128,52 @@ public sealed class CollectionsSetup : IDisposable, IAsyncDisposable
 
     #endregion //  CreateEventsCollectionAsync
 
-    #region CreateOutboxCollectionIfNotExistsAsync
+    #region GetOutboxCollectionIfExistsAsync
 
-    public async Task<IMongoCollection<BsonDocument>> CreateOutboxCollectionIfNotExistsAsync(
+    /// <summary>
+    /// Gets the shard's outbox collection without creating it.
+    /// </summary>
+    /// <returns>The collection, or null when the shard has no collection.</returns>
+    public async Task<IMongoCollection<BsonDocument>?> GetOutboxCollectionIfExistsAsync(
                                                             EvDbShardName shardName,
                                                             CancellationToken cancellation = default)
+    {
+        string collectionName = CalcOutboxCollectionName(shardName);
+        if (!_isCollectionCreated.ContainsKey(collectionName))
+        {
+            var filter = new BsonDocument("name", collectionName);
+            IAsyncCursor<BsonDocument> collections = await _db.ListCollectionsAsync(
+                                                        new ListCollectionsOptions { Filter = filter },
+                                                        cancellation);
+            if (!await collections.AnyAsync(cancellation))
+                return null;
+        }
+        return _db.GetCollection<BsonDocument>(collectionName, QueryProvider.OutboxCollectionSetting);
+    }
+
+    #endregion //  GetOutboxCollectionIfExistsAsync
+
+    #region CalcOutboxCollectionName
+
+    private string CalcOutboxCollectionName(EvDbShardName shardName)
     {
         string separator = "_";
         if (string.Compare(shardName.Value, OUTBOX_SUFFX, true) == 0)
             shardName = string.Empty;
         if (string.IsNullOrEmpty(shardName.Value))
             separator = "";
-        string collectionName = string.Format(_outboxCollectionFormat, shardName, separator);
+        return string.Format(_outboxCollectionFormat, shardName, separator);
+    }
+
+    #endregion //  CalcOutboxCollectionName
+
+    #region CreateOutboxCollectionIfNotExistsAsync
+
+    public async Task<IMongoCollection<BsonDocument>> CreateOutboxCollectionIfNotExistsAsync(
+                                                            EvDbShardName shardName,
+                                                            CancellationToken cancellation = default)
+    {
+        string collectionName = CalcOutboxCollectionName(shardName);
         IMongoCollection<BsonDocument> outboxCollection =
                             await CreateOutboxCollectionIfNotExistsAsync(collectionName, cancellation);
         return outboxCollection;

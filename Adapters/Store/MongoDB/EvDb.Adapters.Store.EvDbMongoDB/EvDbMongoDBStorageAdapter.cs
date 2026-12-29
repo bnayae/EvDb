@@ -215,11 +215,30 @@ internal sealed class EvDbMongoDBStorageAdapter : IEvDbStorageStreamAdapter, IEv
         long toOffset,
         [EnumeratorCancellation] CancellationToken cancellation)
     {
-        await Task.CompletedTask;
-        throw new NotSupportedException("GetMessagesAsync");
-        #pragma warning disable CS0162 // Unreachable code detected
-        yield break;
-        #pragma warning restore CS0162
+        if (cancellation.IsCancellationRequested)
+            yield break;
+
+        // A shard that was never created has no messages: it must not be created by a read.
+        IMongoCollection<BsonDocument>? collection =
+                        await _collectionsSetup.GetOutboxCollectionIfExistsAsync(shard, cancellation);
+        if (collection == null)
+            yield break;
+
+        FilterDefinition<BsonDocument> filter = address.ToBsonFilter(fromOffset, toOffset);
+        IFindFluent<BsonDocument, BsonDocument> query = collection.Find(filter)
+                                                                  .Sort(QueryProvider.SortStreamMessages);
+        if (_logger.IsEnabled(LogLevel.Trace))
+            _logger.LogQuery(query.ToJson());
+
+        using IAsyncCursor<BsonDocument> cursor = await query.ToCursorAsync(cancellation);
+        while (!cancellation.IsCancellationRequested &&
+               await cursor.MoveNextAsync(cancellation))
+        {
+            foreach (BsonDocument doc in cursor.Current)
+            {
+                yield return doc.ToMessageRecord();
+            }
+        }
     }
 
     #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
