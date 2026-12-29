@@ -193,7 +193,7 @@ public abstract class EvDbStreamFactoryBase<T> : IEvDbStreamFactory<T>
         EvDbContinuousFetchOptions fetch = options.Fetch;
         TimeSpan delay = fetch.DelayWhenEmpty.StartDuration;
         int attemptsWhenEmpty = 0;
-        var batch = new List<EvDbEvent>(batchSize);
+        var batch = new List<EvDbEvent>();
         while (!cancellationToken.IsCancellationRequested)
         {
             batch.Clear();

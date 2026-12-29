@@ -158,6 +158,71 @@ public sealed class TimeTravelTests
 
     #endregion // TimeTravel_SelectedViews_OnlySelectedAreFolded
 
+    #region TimeTravel_SelectedViews_FoldStartFromSelectedSnapshot
+
+    [Fact]
+    public async Task TimeTravel_SelectedViews_FoldStartFromSelectedSnapshot()
+    {
+        var (factory, streamId) = _storageAdapter.GivenFactoryForTimeTravel(eventCount: 10, snapshotOffsets: [5]);
+        var options = new EvDbTimeTravelOptions { SelectedViews = [StatsView.ViewName] };
+
+        Stats? all = null;
+        await foreach (var step in factory.GetTimeTravelAsync(streamId, 8, options))
+        {
+            all ??= step.Views.ALL;
+        }
+
+        // the unselected view stays empty (offset 0) and must not pull the fold start back
+        Assert.Equal(6, GetEventsCursors()[0].Offset);
+        Assert.Equal(Steps.TimeTravelStats(8), all);
+    }
+
+    #endregion // TimeTravel_SelectedViews_FoldStartFromSelectedSnapshot
+
+    #region TimeTravel_NullSelectedViews_FoldsAllViews
+
+    [Fact]
+    public async Task TimeTravel_NullSelectedViews_FoldsAllViews()
+    {
+        var (factory, streamId) = _storageAdapter.GivenFactoryForTimeTravel(eventCount: 4);
+        var options = new EvDbTimeTravelOptions { SelectedViews = null! };
+
+        var observed = new List<(long Offset, Stats All, StudentStats Student)>();
+        await foreach (var step in factory.GetTimeTravelAsync(streamId, 2, options))
+        {
+            observed.Add((step.Event.StreamCursor.Offset, step.Views.ALL, step.Views.StudentStats.Students.Single()));
+        }
+
+        Assert.Equal(Range(2, 4), observed.Select(o => o.Offset));
+        Assert.All(observed, o =>
+        {
+            Assert.Equal(Steps.TimeTravelStats(o.Offset), o.All);
+            Assert.Equal(Steps.TimeTravelStudentStatsState(o.Offset).Students.Single(), o.Student);
+        });
+    }
+
+    #endregion // TimeTravel_NullSelectedViews_FoldsAllViews
+
+    #region TimeTravel_NoViews_FoldStartIsStartingOffset
+
+    [Fact]
+    public async Task TimeTravel_NoViews_FoldStartIsStartingOffset()
+    {
+        var (factory, streamId) = _storageAdapter.GivenNoViewsFactoryForTimeTravel(eventCount: 6);
+
+        var steps = new List<long>();
+        await foreach (var step in factory.GetTimeTravelAsync(streamId, 3))
+        {
+            steps.Add(step.Event.StreamCursor.Offset);
+            Assert.NotEmpty(step.Messages);
+        }
+
+        Assert.Equal(Range(3, 6), steps);
+        Assert.Equal(3, GetEventsCursors()[0].Offset);
+    }
+
+    #endregion // TimeTravel_NoViews_FoldStartIsStartingOffset
+
     #region TimeTravel_UnknownSelectedView_Throws
 
     [Fact]

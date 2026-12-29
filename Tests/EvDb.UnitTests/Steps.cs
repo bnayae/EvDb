@@ -81,12 +81,7 @@ internal static class Steps
         var services = builder.Services;
         services.AddSingleton(storageAdapter);
         var evdb = services.AddEvDb()
-              .AddSchoolStreamFactory(c =>
-              {
-                  IEvDbRegistrationContext x = c;
-                  x.Services.AddKeyedScoped<IEvDbStorageStreamAdapter>(x.Address.ToString(), (_, _) => storageAdapter);
-                  x.Services.AddKeyedScoped<IEvDbStorageSnapshotAdapter>(x.Address.ToString(), (_, _) => storageAdapter);
-              });
+              .AddSchoolStreamFactory(c => ((IEvDbRegistrationContext)c).UseStorage(storageAdapter));
         services.AddSingleton<TimeProvider>(timeProvider ?? TimeProvider.System);
         return services.BuildServiceProvider();
     }
@@ -559,27 +554,59 @@ internal static class Steps
         this IEvDbStorageAdapter storageAdapter,
         int eventCount)
     {
-        var builder = CoconaApp.CreateBuilder();
-        var services = builder.Services;
+        var services = CoconaApp.CreateBuilder().Services;
         services.AddEvDb()
-              .AddIssueStreamFactory(c =>
-              {
-                  IEvDbRegistrationContext x = c;
-                  x.Services.AddKeyedScoped<IEvDbStorageStreamAdapter>(x.Address.ToString(), (_, _) => storageAdapter);
-                  x.Services.AddKeyedScoped<IEvDbStorageSnapshotAdapter>(x.Address.ToString(), (_, _) => storageAdapter);
-              });
+              .AddIssueStreamFactory(c => ((IEvDbRegistrationContext)c).UseStorage(storageAdapter));
         services.AddSingleton(TimeProvider.System);
         IProblemsFactory factory = services.BuildServiceProvider().GetRequiredService<IProblemsFactory>();
 
         string streamId = GenerateStreamId();
-        IReadOnlyList<EvDbEvent> events = CreateTimeTravelEvents(factory.StreamType, streamId, eventCount);
-        storageAdapter.GivenStoredEventsForTimeTravel(events);
+        storageAdapter.GivenStoredEventsForTimeTravel(CreateTimeTravelEvents(factory.StreamType, streamId, eventCount));
         storageAdapter.GivenSnapshotsForTimeTravel([], null);
 
         return (factory, streamId);
     }
 
     #endregion // GivenProblemsFactoryForTimeTravel
+
+    #region GivenNoViewsFactoryForTimeTravel
+
+    /// <summary>
+    /// A factory of a stream without views (<see cref="IEvDbNoViewsFactory"/>),
+    /// over a faked storage that holds a stored stream of <paramref name="eventCount"/> events
+    /// and their messages in every shard of its outbox.
+    /// </summary>
+    public static (IEvDbNoViewsFactory Factory, string StreamId) GivenNoViewsFactoryForTimeTravel(
+        this IEvDbStorageAdapter storageAdapter,
+        int eventCount)
+    {
+        var services = CoconaApp.CreateBuilder().Services;
+        services.AddEvDb()
+              .AddNoViewsFactory(c => ((IEvDbRegistrationContext)c).UseStorage(storageAdapter));
+        services.AddSingleton(TimeProvider.System);
+        IEvDbNoViewsFactory factory = services.BuildServiceProvider().GetRequiredService<IEvDbNoViewsFactory>();
+
+        string streamId = GenerateStreamId();
+        storageAdapter.GivenStoredEventsForTimeTravel(CreateTimeTravelEvents(factory.StreamType, streamId, eventCount));
+        storageAdapter.GivenStoredMessagesForTimeTravel(EvDbNoViewsOutbox.ALL_SHARDS, eventCount);
+
+        return (factory, streamId);
+    }
+
+    #endregion // GivenNoViewsFactoryForTimeTravel
+
+    #region UseStorage
+
+    /// <summary>
+    /// Registers <paramref name="storageAdapter"/> as the stream's and the snapshots' storage.
+    /// </summary>
+    private static void UseStorage(this IEvDbRegistrationContext context, IEvDbStorageAdapter storageAdapter)
+    {
+        context.Services.AddKeyedScoped<IEvDbStorageStreamAdapter>(context.Address.ToString(), (_, _) => storageAdapter);
+        context.Services.AddKeyedScoped<IEvDbStorageSnapshotAdapter>(context.Address.ToString(), (_, _) => storageAdapter);
+    }
+
+    #endregion // UseStorage
 
     #region GivenStoredEventsForTimeTravel
 
