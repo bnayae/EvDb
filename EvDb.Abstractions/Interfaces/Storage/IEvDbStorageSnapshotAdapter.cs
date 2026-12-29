@@ -3,14 +3,20 @@
 public interface IEvDbStorageSnapshotAdapter
 {
     /// <summary>
-    /// Gets the latests stored view's snapshot or an empty snapshot if not exists.
+    /// Gets the latest stored snapshot of the view, or an empty snapshot when none exists.
     /// </summary>
     /// <param name="viewAddress">The view address.</param>
+    /// <param name="maxOffset">
+    /// When set, the latest snapshot whose offset is at or below this value
+    /// (<see cref="EvDbStoredSnapshotResult.Empty"/> when there is none).
+    /// When <c>null</c>, the latest snapshot.
+    /// </param>
     /// <param name="cancellation">The cancellation.</param>
-    /// <returns></returns>
-    /// <exception cref="System.NotImplementedException"></exception>
+    /// <returns>The snapshot, or <see cref="EvDbStoredSnapshotResult.Empty"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxOffset"/> is negative.</exception>
     Task<EvDbStoredSnapshotResult> GetSnapshotAsync(
                                 EvDbViewAddress viewAddress,
+                                long? maxOffset = null,
                                 CancellationToken cancellation = default);
 
     /// <summary>

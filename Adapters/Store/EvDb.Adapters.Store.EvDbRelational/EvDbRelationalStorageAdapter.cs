@@ -1,9 +1,9 @@
 ﻿// Ignore Spelling: Occ
 
 using Dapper;
-using EvDb.Adapters.Internals;
 using EvDb.Core.Adapters.Internals;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Data;
 using System.Data.Common;
@@ -160,6 +160,8 @@ public abstract class EvDbRelationalStorageAdapter :
 
     #endregion //  DatabaseType
 
+    private readonly ConcurrentDictionary<EvDbShardName, bool> _existingOutboxShards = new();
+
     #region StreamQueries
 
     /// <summary>
@@ -229,20 +231,25 @@ public abstract class EvDbRelationalStorageAdapter :
     /// Gets the snapshotData.
     /// </summary>
     /// <param name="viewAddress">The view uniqueness.</param>
+    /// <param name="maxOffset">When set, the query is <see cref="EvDbSnapshotAdapterQueryTemplates.GetSnapshotAtOrBefore"/> and takes this value as its MaxOffset parameter.</param>
     /// <param name="conn">The connection.</param>
     /// <param name="query">The query.</param>
     /// <param name="cancellation"></param>
     /// <returns></returns>
     protected virtual async Task<EvDbStoredSnapshotResult> OnGetSnapshotAsync(
         EvDbViewAddress viewAddress,
+        long? maxOffset,
         DbConnection conn,
         string query,
         CancellationToken cancellation)
     {
+        object parameters = maxOffset is long max
+                                ? new { viewAddress.StreamType, viewAddress.StreamId, viewAddress.ViewName, MaxOffset = max }
+                                : viewAddress;
         EvDbStoredSnapshotResult? result =
                        await conn.QuerySingleOrDefaultAsync<EvDbStoredSnapshotResult>(
                                                 query,
-                                                viewAddress);
+                                                parameters);
         return result ?? EvDbStoredSnapshotResult.Empty;
     }
 
@@ -469,6 +476,69 @@ public abstract class EvDbRelationalStorageAdapter :
 
     #region IEvDbStorageStreamAdapter Members
 
+    #region IEvDbStorageStreamAdapter.GetMessagesAsync
+
+    async IAsyncEnumerable<EvDbMessageRecord> IEvDbStorageStreamAdapter.GetMessagesAsync(
+        EvDbShardName shard,
+        EvDbStreamAddress address,
+        long fromOffset,
+        long toOffset,
+        [EnumeratorCancellation] CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        using DbConnection conn = await InitAsync();
+        if (!await IsOutboxShardExistsAsync(conn, shard))
+            yield break; // A shard whose table was never created holds no messages.
+
+        string query = string.Format(StreamQueries.GetMessagesOfStream, shard);
+        _logger.LogQuery(query);
+
+        var parameters = new { StreamType = address.StreamType.Value, address.StreamId, FromOffset = fromOffset, ToOffset = toOffset };
+        DbDataReader? openedReader = null;
+        try
+        {
+            openedReader = await conn.ExecuteReaderAsync(query, parameters);
+        }
+        catch (Exception ex) when (IsUndefinedTableException(ex))
+        {
+            // The table disappeared between the existence check and the read.
+        }
+        if (openedReader is null)
+            yield break;
+
+        await using DbDataReader reader = openedReader;
+        var parser = RecordParserFactory.CreateParser(reader);
+        while (!cancellation.IsCancellationRequested &&
+               await reader.ReadAsync(cancellation))
+        {
+            yield return parser.ParseMessage();
+        }
+    }
+
+    #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
+
+    #region IsOutboxShardExistsAsync
+
+    /// <summary>
+    /// Checks the shard's outbox table exists with a catalog query that cannot fail,
+    /// so a missing table doesn't raise a database error (which also aborts an ambient transaction).
+    /// Only a positive answer is cached: a shard migrated while the process runs starts returning messages.
+    /// </summary>
+    private async Task<bool> IsOutboxShardExistsAsync(DbConnection conn, EvDbShardName shard)
+    {
+        if (_existingOutboxShards.ContainsKey(shard))
+            return true;
+
+        string query = string.Format(StreamQueries.OutboxShardExists, shard);
+        _logger.LogQuery(query);
+        bool exists = await conn.ExecuteScalarAsync<bool>(query);
+        if (exists)
+            _existingOutboxShards.TryAdd(shard, true);
+        return exists;
+    }
+
+    #endregion //  IsOutboxShardExistsAsync
+
     #region IEvDbStorageStreamAdapter.GetLastOffsetAsync
 
     async Task<long> IEvDbStorageStreamAdapter.GetLastOffsetAsync(
@@ -636,14 +706,19 @@ public abstract class EvDbRelationalStorageAdapter :
     /// <exception cref="System.NotImplementedException"></exception>
     async Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(
         EvDbViewAddress viewAddress,
+        long? maxOffset,
         CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        if (maxOffset is long cap)
+            ArgumentOutOfRangeException.ThrowIfNegative(cap);
 
-        string query = SnapshotQueries.GetSnapshot;
+        string query = maxOffset is null
+                            ? SnapshotQueries.GetSnapshot
+                            : SnapshotQueries.GetSnapshotAtOrBefore;
         _logger.LogQuery(query);
 
-        EvDbStoredSnapshotResult snapshot = await ExecuteSafe(conn => OnGetSnapshotAsync(viewAddress, conn, query, cancellation));
+        EvDbStoredSnapshotResult snapshot = await ExecuteSafe(conn => OnGetSnapshotAsync(viewAddress, maxOffset, conn, query, cancellation));
         return snapshot;
     }
 
@@ -659,7 +734,7 @@ public abstract class EvDbRelationalStorageAdapter :
         await ExecuteSafe(conn => OnStoreSnapshotAsync(conn, saveSnapshotQuery, snapshotData, cancellation));
     }
 
-    #endregion // IEvDbTypedStorageSnapshotAdapter Members
+    #endregion // IEvDbStorageSnapshotAdapter Members
 
     #region IsOccException
 
@@ -670,4 +745,14 @@ public abstract class EvDbRelationalStorageAdapter :
     protected abstract bool IsOccException(Exception exception);
 
     #endregion //  IsOccException
+
+    #region IsUndefinedTableException
+
+    /// <summary>
+    /// Determines whether the exception means the queried table does not exist.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    protected abstract bool IsUndefinedTableException(Exception exception);
+
+    #endregion //  IsUndefinedTableException
 }

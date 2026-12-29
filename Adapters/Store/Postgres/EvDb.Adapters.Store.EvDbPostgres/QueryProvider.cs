@@ -82,6 +82,34 @@ internal static class QueryProvider
                          {{Fields.Event.Id}} ASC
                 LIMIT {{Parameters.Message.BatchSize}};
                 """,
+            GetMessagesOfStream = $$"""
+                SELECT
+                    {{Fields.Message.Id}} as {{Projection.Message.Id}},
+                    {{Fields.Message.StreamType}} as {{Projection.Message.StreamType}},
+                    {{Fields.Message.StreamId}} as {{Projection.Message.StreamId}},
+                    "{{Fields.Message.Offset}}" as {{Projection.Message.Offset}},
+                    {{Fields.Message.EventType}} as {{Projection.Message.EventType}},
+                    {{Fields.Message.MessageType}} as {{Projection.Message.MessageType}},
+                    {{Fields.Message.CapturedAt}} as {{Projection.Message.CapturedAt}},
+                    {{Fields.Message.StoredAt}} as {{Projection.Message.StoredAt}},
+                    {{Fields.Message.CapturedBy}} as {{Projection.Message.CapturedBy}},
+                    {{Fields.Message.Channel}} as {{Projection.Message.Channel}},
+                    {{Fields.Message.SerializeType}} as {{Projection.Message.SerializeType}},
+                    {{Fields.Message.TraceParent}} as {{Projection.Message.TraceParent}},
+                    {{Fields.Message.Baggage}} as {{Projection.Message.Baggage}},
+                    {{Fields.Message.SpecVersion}} as {{Projection.Message.SpecVersion}},
+                    {{Fields.Message.Payload}} as {{Projection.Message.Payload}}
+                FROM {{tblInitial}}{0}
+                WHERE {{Fields.Message.StreamType}} = {{Parameters.Message.StreamType}}
+                    AND {{Fields.Message.StreamId}} = {{Parameters.Message.StreamId}}
+                    AND "{{Fields.Message.Offset}}" BETWEEN {{Parameters.Message.FromOffset}} AND {{Parameters.Message.ToOffset}}
+                ORDER BY "{{Fields.Message.Offset}}" ASC,
+                         {{Fields.Message.Channel}} ASC,
+                         {{Fields.Message.MessageType}} ASC;
+                """,
+            OutboxShardExists = $$"""
+                SELECT to_regclass('{{tblInitial}}{0}') IS NOT NULL;
+                """,
             SaveEvents = $$"""
              INSERT INTO {{tblInitial}}events 
                     ({{Fields.Event.Id}}, 
@@ -161,6 +189,18 @@ internal static class QueryProvider
                 WHERE {Fields.Snapshot.StreamType} = {Parameters.Snapshot.StreamType}
                     AND {Fields.Snapshot.StreamId} = {Parameters.Snapshot.StreamId}
                     AND {Fields.Snapshot.ViewName} = {Parameters.Snapshot.ViewName}
+                ORDER BY "{Fields.Snapshot.Offset}" DESC
+                LIMIT 1;
+                """,
+            GetSnapshotAtOrBefore = $"""
+                SELECT {Fields.Snapshot.State} as {Projection.Snapshot.State}, 
+                       {Fields.Snapshot.StoredAt} as {Projection.Snapshot.StoredAt},
+                        "{Fields.Snapshot.Offset}" as {Projection.Snapshot.Offset}
+                FROM {tabInitial}snapshot
+                WHERE {Fields.Snapshot.StreamType} = {Parameters.Snapshot.StreamType}
+                    AND {Fields.Snapshot.StreamId} = {Parameters.Snapshot.StreamId}
+                    AND {Fields.Snapshot.ViewName} = {Parameters.Snapshot.ViewName}
+                    AND "{Fields.Snapshot.Offset}" <= {Parameters.Snapshot.MaxOffset}
                 ORDER BY "{Fields.Snapshot.Offset}" DESC
                 LIMIT 1;
                 """,

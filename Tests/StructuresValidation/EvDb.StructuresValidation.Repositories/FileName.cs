@@ -6,6 +6,7 @@
 // ####################  GENERATED AT: 2025-05-21 11:07:24 ####################
 using EvDb.Core;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 namespace EvDb.StructuresValidation.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -61,4 +62,32 @@ partial class CustomerEntityModelStreamFactory1 : EvDbStreamFactoryBase<IEvDbCus
     }
 
     #endregion // OnCreate                    
+
+    #region GetTimeTravelAsync
+
+    async IAsyncEnumerable<EvDbTimeTravelStep<EvDbCustomerEntityModelStreamViews>> IEvDbCustomerEntityModelStreamFactory.GetTimeTravelAsync<TId>(
+            TId streamId,
+            long startingOffset,
+            EvDbTimeTravelOptions? options,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            yield break;
+
+        IAsyncEnumerable<EvDbTimeTravelStep<IImmutableList<IEvDbViewStore>>> steps =
+            GetTimeTravelCoreAsync(
+                    streamId.ToString()!,
+                    startingOffset,
+                    options ?? EvDbTimeTravelOptions.Default,
+                    cancellationToken);
+
+        EvDbCustomerEntityModelStreamViews? views = null;
+        await foreach (EvDbTimeTravelStep<IImmutableList<IEvDbViewStore>> step in steps)
+        {
+            views ??= new EvDbCustomerEntityModelStreamViews(step.Views);
+            yield return new EvDbTimeTravelStep<EvDbCustomerEntityModelStreamViews>(step.Event, views, step.Messages);
+        }
+    }
+
+    #endregion // GetTimeTravelAsync
 }

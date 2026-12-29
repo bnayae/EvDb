@@ -43,7 +43,7 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
         if (_streamStorage.Store.TryGetValue(streamCursor, out EvDbTestingStreamData? storedStream))
         {
             var events = storedStream.Events
-                                     .SkipWhile(e => e.StreamCursor.Offset <= streamCursor.Offset);
+                                     .SkipWhile(e => e.StreamCursor.Offset < streamCursor.Offset);
             foreach (var storedEvent in events)
             {
                 yield return storedEvent;
@@ -83,6 +83,36 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
     }
 
     #endregion //  GetFromOutboxAsync
+
+    #region IEvDbStorageStreamAdapter.GetMessagesAsync
+
+    async IAsyncEnumerable<EvDbMessageRecord> IEvDbStorageStreamAdapter.GetMessagesAsync(
+        EvDbShardName shard,
+        EvDbStreamAddress address,
+        long fromOffset,
+        long toOffset,
+        [EnumeratorCancellation] CancellationToken cancellation)
+    {
+        if (cancellation.IsCancellationRequested)
+            yield break;
+        await Task.Yield(); // Simulate async operation
+        if (_streamStorage.Store.TryGetValue(address, out EvDbTestingStreamData? storedStream))
+        {
+            var messages = storedStream.Messages
+                                       .Where(m => m.ShardName == shard &&
+                                                   m.StreamCursor.Offset >= fromOffset &&
+                                                   m.StreamCursor.Offset <= toOffset)
+                                       .OrderBy(m => m.StreamCursor.Offset)
+                                       .ThenBy(m => m.Channel.Value, StringComparer.Ordinal)
+                                       .ThenBy(m => m.MessageType.ToString(), StringComparer.Ordinal);
+            foreach (EvDbMessage message in messages)
+            {
+                yield return message;
+            }
+        }
+    }
+
+    #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
 
     #region StoreStreamAsync
 
@@ -141,15 +171,23 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
     /// </summary>
     async Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(
                                                 EvDbViewAddress viewAddress,
+                                                long? maxOffset,
                                                 CancellationToken cancellation)
     {
+        if (maxOffset is long cap)
+            ArgumentOutOfRangeException.ThrowIfNegative(cap);
         if (cancellation.IsCancellationRequested)
             return EvDbStoredSnapshotResult.Empty;
         await Task.Yield(); // Simulate async operation
 
         if (!_snapshotStorage.Store.TryGetValue(viewAddress, out IImmutableList<EvDbStoredSnapshotData>? storedSnapshot))
             return EvDbStoredSnapshotResult.Empty;
-        var last = storedSnapshot[^1];
+        // Snapshots are kept in insertion order, so the last match is the latest one.
+        EvDbStoredSnapshotData? last = maxOffset is long max
+                                        ? storedSnapshot.LastOrDefault(s => s.Offset <= max)
+                                        : storedSnapshot[^1];
+        if (last is null)
+            return EvDbStoredSnapshotResult.Empty;
         EvDbStoredSnapshotResult result = new(
             last.Offset,
             last.StoredAt,
@@ -177,7 +215,7 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
 
         _snapshotStorage = oldStorage with
         {
-            Store = oldStorage.Store.Add(address, storedSnapshot.Add(snapshotData))
+            Store = oldStorage.Store.SetItem(address, storedSnapshot.Add(snapshotData))
         };
     }
 

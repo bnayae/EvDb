@@ -38,6 +38,34 @@ public sealed class StreamFactoryTests
     }
 
     [Fact]
+    public async Task ViewFactory_GetAsync_PassesMaxOffsetToAdapter()
+    {
+        var (viewFactory, streamType) = Steps.GivenViewFactory(_storageAdapter, "StudentStats");
+        var viewAddress = new EvDbViewAddress(new EvDbStreamAddress(streamType, "stream-1"), viewFactory.ViewName);
+        A.CallTo(() => _storageAdapter.GetSnapshotAsync(A<EvDbViewAddress>._, A<long?>._, A<CancellationToken>._))
+         .Returns(EvDbStoredSnapshotResult.Empty);
+
+        await viewFactory.GetAsync(viewAddress, null, null, maxOffset: 25);
+
+        A.CallTo(() => _storageAdapter.GetSnapshotAsync(viewAddress, 25, A<CancellationToken>._))
+         .MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task StreamFactory_GetAsync_ReadsSnapshotsWithoutCap()
+    {
+        await Steps
+                .GivenFactoryForStoredStreamWithEvents(_output, _storageAdapter)
+                .GivenNoSnapshot(_storageAdapter)
+                .WhenGetStreamAsync();
+
+        A.CallTo(() => _storageAdapter.GetSnapshotAsync(A<EvDbViewAddress>._, null, A<CancellationToken>._))
+         .MustHaveHappened();
+        A.CallTo(() => _storageAdapter.GetSnapshotAsync(A<EvDbViewAddress>._, A<long?>.That.Not.IsNull(), A<CancellationToken>._))
+         .MustNotHaveHappened();
+    }
+
+    [Fact]
     public async Task StreamFactory_WhenGettingDifferent_Succeed()
     {
         var (factory, streamId) = Steps

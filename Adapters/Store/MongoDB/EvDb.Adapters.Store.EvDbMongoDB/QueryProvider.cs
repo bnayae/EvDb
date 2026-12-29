@@ -161,6 +161,17 @@ public static class QueryProvider
 
     #endregion //  SortMessages
 
+    #region SortStreamMessages
+
+    // Matches the outbox unique index (evb_outbox_unique_idx).
+    public static SortDefinition<BsonDocument> SortStreamMessages { get; } =
+                                    Builders<BsonDocument>.Sort
+                                            .Ascending(Fields.Message.Offset)
+                                            .Ascending(Fields.Message.Channel)
+                                            .Ascending(Fields.Message.MessageType);
+
+    #endregion //  SortStreamMessages
+
     #region SortSnapshots
 
     public static SortDefinition<BsonDocument> SortSnapshots { get; } =
@@ -205,6 +216,27 @@ public static class QueryProvider
         return filter;
     }
 
+    /// <summary>
+    /// The stream's messages whose offset is within the inclusive range.
+    /// </summary>
+    public static FilterDefinition<BsonDocument> ToBsonFilter(this EvDbStreamAddress address,
+                                                              long fromOffset,
+                                                              long toOffset)
+    {
+        FilterDefinition<BsonDocument> filter = Builders<BsonDocument>.Filter
+                                    .And(
+                                        Builders<BsonDocument>.Filter
+                                            .Eq(Fields.Message.StreamType, address.StreamType.Value),
+                                        Builders<BsonDocument>.Filter
+                                            .Eq(Fields.Message.StreamId, address.StreamId),
+                                        Builders<BsonDocument>.Filter
+                                            .Gte(Fields.Message.Offset, fromOffset),
+                                        Builders<BsonDocument>.Filter
+                                            .Lte(Fields.Message.Offset, toOffset));
+
+        return filter;
+    }
+
     public static FilterDefinition<BsonDocument> ToBsonFilter(this EvDbStreamCursor address)
     {
         FilterDefinition<BsonDocument> filter = Builders<BsonDocument>.Filter
@@ -243,6 +275,20 @@ public static class QueryProvider
                                             .Eq(Fields.Snapshot.StreamId, address.StreamId),
                                         Builders<BsonDocument>.Filter
                                             .Eq(Fields.Snapshot.ViewName, address.ViewName));
+
+        return filter;
+    }
+
+    /// <summary>
+    /// The view's snapshots whose offset is at or below <paramref name="maxOffset"/>.
+    /// </summary>
+    public static FilterDefinition<BsonDocument> ToBsonFilter(this EvDbViewAddress address, long maxOffset)
+    {
+        FilterDefinition<BsonDocument> filter = Builders<BsonDocument>.Filter
+                                    .And(
+                                        address.ToBsonFilter(),
+                                        Builders<BsonDocument>.Filter
+                                            .Lte(Fields.Snapshot.Offset, maxOffset));
 
         return filter;
     }

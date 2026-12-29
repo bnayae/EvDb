@@ -55,38 +55,6 @@ public abstract class EvDbViewBase:
     {
     }
 
-    protected EvDbViewBase(
-        EvDbStreamAddress address,
-        IEvDbTypedStorageSnapshotAdapter typedStorageAdapter,
-        TimeProvider? timeProvider,
-        ILogger logger,
-        JsonSerializerOptions? options):
-            base(new EvDbViewAddress(address, ViewName), 
-            EvDbStoredSnapshotResult<int>.Empty,
-            typedStorageAdapter, 
-            timeProvider,
-            logger,
-            options)
-    {
-    }
-
-    protected EvDbViewBase(
-        EvDbStreamAddress address,
-        IEvDbTypedStorageSnapshotAdapter typedStorageAdapter,
-        TimeProvider? timeProvider,
-        ILogger logger,
-        EvDbStoredSnapshotResult<int> snapshot, 
-        JsonSerializerOptions? options):
-            base(
-                new EvDbViewAddress(address, ViewName), 
-                snapshot,
-                typedStorageAdapter,
-                timeProvider,
-                logger,
-                options)
-    {
-    }
-
     #endregion // Ctor
 
     #region OnApplyEvent

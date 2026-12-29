@@ -1,4 +1,5 @@
-﻿using System.Collections.Immutable;
+﻿using EvDb.Core.Adapters;
+using System.Collections.Immutable;
 
 namespace EvDb.Core;
 public interface IEvDbStorageStreamAdapter : IEvDbChangeStream
@@ -11,6 +12,22 @@ public interface IEvDbStorageStreamAdapter : IEvDbChangeStream
     /// <returns></returns>
     IAsyncEnumerable<EvDbEvent> GetEventsAsync(
                                 EvDbStreamCursor streamCursor,
+                                CancellationToken cancellation = default);
+
+    /// <summary>
+    /// Gets the stored outbox messages of one stream within an offset range, from one shard.
+    /// </summary>
+    /// <param name="shard">The shard (table/collection) of the messages</param>
+    /// <param name="address">The stream address</param>
+    /// <param name="fromOffset">The first offset (inclusive)</param>
+    /// <param name="toOffset">The last offset (inclusive)</param>
+    /// <param name="cancellation">The cancellation.</param>
+    /// <returns>Messages ordered by offset, then channel, then message type</returns>
+    IAsyncEnumerable<EvDbMessageRecord> GetMessagesAsync(
+                                EvDbShardName shard,
+                                EvDbStreamAddress address,
+                                long fromOffset,
+                                long toOffset,
                                 CancellationToken cancellation = default);
 
     /// <summary>

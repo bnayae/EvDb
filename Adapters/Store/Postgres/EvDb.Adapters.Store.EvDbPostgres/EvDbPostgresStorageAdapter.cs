@@ -219,6 +219,7 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
 
     protected async override Task<EvDbStoredSnapshotResult> OnGetSnapshotAsync(
                                                             EvDbViewAddress viewAddress,
+                                                            long? maxOffset,
                                                             DbConnection conn,
                                                             string query,
                                                             CancellationToken cancellation)
@@ -227,6 +228,8 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
         command.Parameters.AddWithValue(nameof(EvDbViewAddress.StreamType), viewAddress.StreamType);
         command.Parameters.AddWithValue(nameof(EvDbViewAddress.StreamId), viewAddress.StreamId);
         command.Parameters.AddWithValue(nameof(EvDbViewAddress.ViewName), viewAddress.ViewName);
+        if (maxOffset is long max)
+            command.Parameters.AddWithValue(Parameters.Snapshot.MaxOffset, NpgsqlTypes.NpgsqlDbType.Bigint, max);
 
         await using NpgsqlDataReader reader =
             await command.ExecuteReaderAsync(CommandBehavior.SingleRow, cancellation);
@@ -346,4 +349,15 @@ internal class EvDbPostgresStorageAdapter : EvDbRelationalStorageAdapter,
     }
 
     #endregion //  IsOccException
+
+    #region IsUndefinedTableException
+
+    protected override bool IsUndefinedTableException(Exception exception)
+    {
+        bool result = exception is PostgresException postgresException &&
+                 postgresException.SqlState == PostgresErrorCodes.UndefinedTable;
+        return result;
+    }
+
+    #endregion //  IsUndefinedTableException
 }

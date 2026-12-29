@@ -1,6 +1,7 @@
 ﻿namespace EvDb.Core.Tests;
 
 using Cocona;
+using EvDb.Core.Adapters;
 using EvDb.UnitTests;
 using FakeItEasy;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,23 +46,47 @@ internal static class Steps
                 IEvDbStorageAdapter storageAdapter,
                 TimeProvider? timeProvider)
     {
-        var builder = CoconaApp.CreateBuilder();
-        var services = builder.Services;
-        services.AddSingleton(storageAdapter);
-        var evdb = services.AddEvDb()
-              .AddSchoolStreamFactory(c =>
-              {
-                  IEvDbRegistrationContext x = c;
-                  x.Services.AddKeyedScoped<IEvDbStorageStreamAdapter>(x.Address.ToString(), (_, _) => storageAdapter);
-                  x.Services.AddKeyedScoped<IEvDbStorageSnapshotAdapter>(x.Address.ToString(), (_, _) => storageAdapter);
-              });
-        services.AddSingleton<TimeProvider>(timeProvider ?? TimeProvider.System);
-        var sp = services.BuildServiceProvider();
+        IServiceProvider sp = CreateServiceProvider(storageAdapter, timeProvider);
         IEvDbSchoolStreamFactory factory = sp.GetRequiredService<IEvDbSchoolStreamFactory>();
         return factory;
     }
 
     #endregion // CreateFactory
+
+    #region GivenViewFactory
+
+    /// <summary>
+    /// Resolves the generated view factory of one view of the school stream,
+    /// wired to <paramref name="storageAdapter"/> as its snapshot adapter.
+    /// </summary>
+    public static (IEvDbViewFactory ViewFactory, EvDbStreamTypeName StreamType) GivenViewFactory(
+                IEvDbStorageAdapter storageAdapter,
+                string viewPropName)
+    {
+        IServiceProvider sp = CreateServiceProvider(storageAdapter, null);
+        IEvDbSchoolStreamFactory factory = sp.GetRequiredService<IEvDbSchoolStreamFactory>();
+        var viewFactory = sp.GetRequiredKeyedService<IEvDbViewFactory>($"{factory.StreamType}:{viewPropName}");
+        return (viewFactory, factory.StreamType);
+    }
+
+    #endregion // GivenViewFactory
+
+    #region CreateServiceProvider
+
+    private static IServiceProvider CreateServiceProvider(
+                IEvDbStorageAdapter storageAdapter,
+                TimeProvider? timeProvider)
+    {
+        var builder = CoconaApp.CreateBuilder();
+        var services = builder.Services;
+        services.AddSingleton(storageAdapter);
+        var evdb = services.AddEvDb()
+              .AddSchoolStreamFactory(c => ((IEvDbRegistrationContext)c).UseStorage(storageAdapter));
+        services.AddSingleton<TimeProvider>(timeProvider ?? TimeProvider.System);
+        return services.BuildServiceProvider();
+    }
+
+    #endregion // CreateServiceProvider
 
     #region GivenLocalAggerate
 
@@ -221,7 +246,7 @@ internal static class Steps
         IEvDbStorageAdapter storageAdapter)
     {
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.Ignored, A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.Ignored, A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily(() => Task.FromResult(EvDbStoredSnapshotResult.Empty));
 
         return input;
@@ -265,7 +290,7 @@ internal static class Steps
         Func<string, long> getSnapshotOffset)
     {
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StudentStatsView.ViewName), A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StudentStatsView.ViewName), A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily<EvDbStoredSnapshotResult>(() =>
                 {
                     long offset = getSnapshotOffset(StudentStatsView.ViewName);
@@ -274,7 +299,7 @@ internal static class Steps
                 });
 
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StatsView.ViewName), A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == StatsView.ViewName), A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily<EvDbStoredSnapshotResult>(() =>
                 {
                     long offset = getSnapshotOffset(StatsView.ViewName);
@@ -283,7 +308,7 @@ internal static class Steps
                 });
 
         A.CallTo(() => storageAdapter.GetSnapshotAsync(
-                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == MinEventIntervalSecondsView.ViewName), A<CancellationToken>.Ignored))
+                    A<EvDbViewAddress>.That.Matches(a => a.ViewName == MinEventIntervalSecondsView.ViewName), A<long?>.Ignored, A<CancellationToken>.Ignored))
             .ReturnsLazily<EvDbStoredSnapshotResult>(() =>
                 {
                     long offset = getSnapshotOffset(MinEventIntervalSecondsView.ViewName);
@@ -492,4 +517,265 @@ internal static class Steps
     }
 
     #endregion // GivenStoredEvents
+
+    #region GivenFactoryForTimeTravel
+
+    /// <summary>
+    /// A school stream factory over a faked storage that holds a stored stream of
+    /// <paramref name="eventCount"/> events (offset 1 enlists a student, every later offset grades it),
+    /// snapshots of every view at <paramref name="snapshotOffsets"/>,
+    /// and <see cref="TIME_TRAVEL_MESSAGES_PER_OFFSET"/> messages per offset in every outbox shard.
+    /// </summary>
+    public static (IEvDbSchoolStreamFactory Factory, string StreamId) GivenFactoryForTimeTravel(
+        this IEvDbStorageAdapter storageAdapter,
+        int eventCount,
+        IEnumerable<long>? snapshotOffsets = null)
+    {
+        string streamId = GenerateStreamId();
+        IEvDbSchoolStreamFactory factory = CreateFactory(storageAdapter, null);
+        IReadOnlyList<EvDbEvent> events = CreateTimeTravelEvents(factory.StreamType, streamId, eventCount);
+
+        storageAdapter.GivenStoredEventsForTimeTravel(events);
+        storageAdapter.GivenSnapshotsForTimeTravel(snapshotOffsets ?? [], factory.Options);
+        storageAdapter.GivenStoredMessagesForTimeTravel(EvDbSchoolOutbox.ALL_SHARDS, eventCount);
+
+        return (factory, streamId);
+    }
+
+    #endregion // GivenFactoryForTimeTravel
+
+    #region GivenProblemsFactoryForTimeTravel
+
+    /// <summary>
+    /// A factory of a stream without an outbox (<see cref="IProblemsFactory"/>),
+    /// over a faked storage that holds a stored stream of <paramref name="eventCount"/> events.
+    /// </summary>
+    public static (IProblemsFactory Factory, string StreamId) GivenProblemsFactoryForTimeTravel(
+        this IEvDbStorageAdapter storageAdapter,
+        int eventCount)
+    {
+        var services = CoconaApp.CreateBuilder().Services;
+        services.AddEvDb()
+              .AddIssueStreamFactory(c => ((IEvDbRegistrationContext)c).UseStorage(storageAdapter));
+        services.AddSingleton(TimeProvider.System);
+        IProblemsFactory factory = services.BuildServiceProvider().GetRequiredService<IProblemsFactory>();
+
+        string streamId = GenerateStreamId();
+        storageAdapter.GivenStoredEventsForTimeTravel(CreateTimeTravelEvents(factory.StreamType, streamId, eventCount));
+        storageAdapter.GivenSnapshotsForTimeTravel([], null);
+
+        return (factory, streamId);
+    }
+
+    #endregion // GivenProblemsFactoryForTimeTravel
+
+    #region GivenNoViewsFactoryForTimeTravel
+
+    /// <summary>
+    /// A factory of a stream without views (<see cref="IEvDbNoViewsFactory"/>),
+    /// over a faked storage that holds a stored stream of <paramref name="eventCount"/> events
+    /// and their messages in every shard of its outbox.
+    /// </summary>
+    public static (IEvDbNoViewsFactory Factory, string StreamId) GivenNoViewsFactoryForTimeTravel(
+        this IEvDbStorageAdapter storageAdapter,
+        int eventCount)
+    {
+        var services = CoconaApp.CreateBuilder().Services;
+        services.AddEvDb()
+              .AddNoViewsFactory(c => ((IEvDbRegistrationContext)c).UseStorage(storageAdapter));
+        services.AddSingleton(TimeProvider.System);
+        IEvDbNoViewsFactory factory = services.BuildServiceProvider().GetRequiredService<IEvDbNoViewsFactory>();
+
+        string streamId = GenerateStreamId();
+        storageAdapter.GivenStoredEventsForTimeTravel(CreateTimeTravelEvents(factory.StreamType, streamId, eventCount));
+        storageAdapter.GivenStoredMessagesForTimeTravel(EvDbNoViewsOutbox.ALL_SHARDS, eventCount);
+
+        return (factory, streamId);
+    }
+
+    #endregion // GivenNoViewsFactoryForTimeTravel
+
+    #region UseStorage
+
+    /// <summary>
+    /// Registers <paramref name="storageAdapter"/> as the stream's and the snapshots' storage.
+    /// </summary>
+    private static void UseStorage(this IEvDbRegistrationContext context, IEvDbStorageAdapter storageAdapter)
+    {
+        context.Services.AddKeyedScoped<IEvDbStorageStreamAdapter>(context.Address.ToString(), (_, _) => storageAdapter);
+        context.Services.AddKeyedScoped<IEvDbStorageSnapshotAdapter>(context.Address.ToString(), (_, _) => storageAdapter);
+    }
+
+    #endregion // UseStorage
+
+    #region GivenStoredEventsForTimeTravel
+
+    /// <summary>
+    /// Fakes <see cref="IEvDbStorageStreamAdapter.GetEventsAsync"/>:
+    /// the events from the cursor's offset (inclusive) onward.
+    /// </summary>
+    public static IEvDbStorageAdapter GivenStoredEventsForTimeTravel(
+        this IEvDbStorageAdapter storageAdapter,
+        IEnumerable<EvDbEvent> events)
+    {
+        A.CallTo(() => storageAdapter.GetEventsAsync(A<EvDbStreamCursor>.Ignored, A<CancellationToken>.Ignored))
+         .ReturnsLazily((EvDbStreamCursor cursor, CancellationToken _) =>
+                            events.Where(e => e.StreamCursor.Offset >= cursor.Offset).ToAsync());
+        return storageAdapter;
+    }
+
+    #endregion // GivenStoredEventsForTimeTravel
+
+    #region GivenSnapshotsForTimeTravel
+
+    /// <summary>
+    /// Fakes <see cref="IEvDbStorageSnapshotAdapter.GetSnapshotAsync"/>:
+    /// the newest of <paramref name="snapshotOffsets"/> at or before the max offset,
+    /// holding the state of a full fold up to it; empty when there is none.
+    /// </summary>
+    private static void GivenSnapshotsForTimeTravel(
+        this IEvDbStorageAdapter storageAdapter,
+        IEnumerable<long> snapshotOffsets,
+        JsonSerializerOptions? options)
+    {
+        long[] offsets = snapshotOffsets.ToArray();
+        A.CallTo(() => storageAdapter.GetSnapshotAsync(A<EvDbViewAddress>.Ignored, A<long?>.Ignored, A<CancellationToken>.Ignored))
+         .ReturnsLazily((EvDbViewAddress address, long? maxOffset, CancellationToken _) =>
+         {
+             long[] candidates = offsets.Where(o => o <= (maxOffset ?? long.MaxValue)).ToArray();
+             if (candidates.Length == 0)
+                 return Task.FromResult(EvDbStoredSnapshotResult.Empty);
+
+             long offset = candidates.Max();
+             byte[] state = address.ViewName switch
+             {
+                 StudentStatsView.ViewName => JsonSerializer.SerializeToUtf8Bytes(TimeTravelStudentStatsState(offset), options),
+                 StatsView.ViewName => JsonSerializer.SerializeToUtf8Bytes(TimeTravelStats(offset), options),
+                 _ => throw new NotSupportedException(address.ViewName)
+             };
+             return Task.FromResult(new EvDbStoredSnapshotResult(offset, null, state));
+         });
+    }
+
+    #endregion // GivenSnapshotsForTimeTravel
+
+    #region GivenStoredMessagesForTimeTravel
+
+    /// <summary>
+    /// Fakes <see cref="IEvDbStorageStreamAdapter.GetMessagesAsync"/> of every shard:
+    /// <see cref="TIME_TRAVEL_MESSAGES_PER_OFFSET"/> messages per stored offset within the range,
+    /// each message type naming its shard (<see cref="TimeTravelMessageType"/>).
+    /// </summary>
+    private static void GivenStoredMessagesForTimeTravel(
+        this IEvDbStorageAdapter storageAdapter,
+        IEnumerable<EvDbShardName> shards,
+        int eventCount)
+    {
+        foreach (EvDbShardName shard in shards)
+        {
+            A.CallTo(() => storageAdapter.GetMessagesAsync(shard, A<EvDbStreamAddress>.Ignored, A<long>.Ignored, A<long>.Ignored, A<CancellationToken>.Ignored))
+             .ReturnsLazily((EvDbShardName _, EvDbStreamAddress address, long fromOffset, long toOffset, CancellationToken _) =>
+             {
+                 long last = Math.Min(toOffset, eventCount);
+                 IEnumerable<EvDbMessageRecord> records =
+                     from offset in Enumerable.Range((int)fromOffset, (int)Math.Max(0, last - fromOffset + 1))
+                     from channel in Enumerable.Range(1, TIME_TRAVEL_MESSAGES_PER_OFFSET)
+                     select new EvDbMessageRecord
+                     {
+                         Id = Guid.NewGuid(),
+                         StreamType = address.StreamType,
+                         StreamId = address.StreamId,
+                         Offset = offset,
+                         EventType = "student-received-grade",
+                         Channel = $"channel-{channel}",
+                         MessageType = TimeTravelMessageType(shard),
+                         SerializeType = "json",
+                         Payload = Array.Empty<byte>(),
+                         CapturedBy = DEFAULT_CAPTURE_BY,
+                         CapturedAt = DateTimeOffset.UtcNow
+                     };
+                 return records.ToAsync();
+             });
+        }
+    }
+
+    #endregion // GivenStoredMessagesForTimeTravel
+
+    #region CreateTimeTravelEvents
+
+    /// <summary>
+    /// A stored stream: offset 1 enlists a student, every later offset grades it
+    /// (<see cref="TimeTravelGrade"/>).
+    /// </summary>
+    public static IReadOnlyList<EvDbEvent> CreateTimeTravelEvents(
+        EvDbStreamTypeName streamType,
+        string streamId,
+        int eventCount)
+    {
+        StudentEnlistedEvent student = CreateStudentEnlistedEvent();
+        var events = new List<EvDbEvent>(eventCount);
+        for (long offset = 1; offset <= eventCount; offset++)
+        {
+            EvDbStreamCursor cursor = new(streamType, streamId, offset);
+            EvDbEvent e = offset == 1
+                ? student.CreateEvent(cursor)
+                : new StudentReceivedGradeEvent(TEST_ID, student.Student.Id, TimeTravelGrade(offset)).CreateEvent(cursor);
+            events.Add(e);
+        }
+        return events;
+    }
+
+    #endregion // CreateTimeTravelEvents
+
+    #region TimeTravel expectations
+
+    public const int TIME_TRAVEL_MESSAGES_PER_OFFSET = 2;
+
+    public static double TimeTravelGrade(long offset) => offset * 10;
+
+    public static string TimeTravelMessageType(EvDbShardName shard) => $"message-of-{shard}";
+
+    /// <summary>
+    /// The `stats` view (ALL) after folding the stream up to <paramref name="offset"/>.
+    /// </summary>
+    public static Stats TimeTravelStats(long offset)
+    {
+        var grades = Enumerable.Range(2, (int)Math.Max(0, offset - 1)).Select(o => TimeTravelGrade(o)).ToArray();
+        return new Stats(grades.Sum(), grades.Length);
+    }
+
+    /// <summary>
+    /// The `student-stats` view after folding the stream up to <paramref name="offset"/>.
+    /// </summary>
+    public static StudentStatsState TimeTravelStudentStatsState(long offset)
+    {
+        StudentEntity student = CreateStudentEntity();
+        Stats stats = TimeTravelStats(offset);
+        var studentStats = new StudentStats(student.Id, student.Name, stats.Sum, stats.Count);
+        return new StudentStatsState { Students = ImmutableList.Create(studentStats) };
+    }
+
+    #endregion // TimeTravel expectations
+
+    #region WhenTimeTravelAsync
+
+    /// <summary>
+    /// Runs a Time Travel to its end and keeps the steps.
+    /// The steps share one live views object, so read views during the enumeration, not from the result.
+    /// </summary>
+    public static async Task<IReadOnlyList<EvDbTimeTravelStep<EvDbSchoolStreamViews>>> WhenTimeTravelAsync(
+        this (IEvDbSchoolStreamFactory Factory, string StreamId) input,
+        long startingOffset,
+        EvDbTimeTravelOptions? options = null)
+    {
+        var (factory, streamId) = input;
+        var steps = new List<EvDbTimeTravelStep<EvDbSchoolStreamViews>>();
+        await foreach (var step in factory.GetTimeTravelAsync(streamId, startingOffset, options))
+        {
+            steps.Add(step);
+        }
+        return steps;
+    }
+
+    #endregion // WhenTimeTravelAsync
 }

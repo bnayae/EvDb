@@ -3,6 +3,72 @@
 All notable changes to EvDb are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [7.0.0] - Unreleased
+
+### Breaking: snapshot reads at an offset, typed snapshot adapter removed
+
+This release prepares time travel (replaying a stream from a past offset). Snapshot reads can be capped at an offset, and
+the typed snapshot storage adapter, which had no known users, is removed. No storage schema changes.
+
+- **Snapshot reads take an optional cap.** `IEvDbStorageSnapshotAdapter.GetSnapshotAsync(viewAddress, long? maxOffset = null,
+  CancellationToken cancellation = default)` returns the latest snapshot whose offset is at or below `maxOffset`, or the
+  empty snapshot (offset 0) when there is none. Without `maxOffset` it returns the latest snapshot, as before. A negative
+  `maxOffset` throws `ArgumentOutOfRangeException`. Postgres, SQL Server, MongoDB and the Testing adapter implement it; the
+  existing snapshot primary key (Postgres, SQL Server) and `evb_snapshots_idx` (MongoDB) cover the query.
+- **`IEvDbViewFactory.GetAsync` takes the same optional `maxOffset`** (before the `CancellationToken`), and the generated
+  view factories pass it to the snapshot adapter. Loading a stream with `IEvDbStreamFactory<T>.GetAsync` is unchanged.
+- **The typed snapshot storage adapter is removed:** `IEvDbTypedStorageSnapshotAdapter`,
+  `IEvDbTypedSnapshotStorageAdapterFactory`, `EvDbTypedStorageStreamAdapter`, `EvDbStoredSnapshotResult<TState>` and
+  `EvDbStoredSnapshotData<TState>`, and the generated views' constructors that took the typed adapter. Its save path had
+  been compiled out (`TYPED_STORAGE_ADAPTER`) and its DI registrations commented out, so only reads ever ran.
+  `EvDbStoredSnapshotResultBase` and `EvDbStoredSnapshotDataBase` stay.
+
+### Added: Time Travel, a read-only stream of a past state
+
+- **`I{Stream}Factory.GetTimeTravelAsync(streamId, startingOffset, EvDbTimeTravelOptions? options = null, CancellationToken)`**
+  (generated) returns `IAsyncEnumerable<EvDbTimeTravelStep<{Stream}Views>>`. It replays the stream from `startingOffset`, one
+  step per event. Each step carries the `Event`, the `Views` (the same live object at every step, folded up to that event) and
+  the `Messages` that event produced, read from storage with `ShardName` set (within one offset: by shard, then channel, then
+  message type). It never writes.
+- **`EvDbTimeTravelOptions`:** `BatchSize` (events read per round trip, default 100), `SelectedViews` (fold only these views,
+  matched against the view's storage name, `IEvDbViewFactory.ViewName`) and `Fetch` (`CompleteIfEmpty`, the default, ends at the
+  head of the stream; `ContinueWhenEmpty` keeps polling for new events).
+- **Errors:** `ArgumentOutOfRangeException` for `startingOffset < 1`, for `BatchSize < 1`, and for `Offset N not found` (only
+  with `CompleteIfEmpty`); `ArgumentException` for an unknown selected view.
+- **`{Outbox}Base.ALL_SHARDS`** (generated) lists the outbox's shards.
+
+### Breaking: reading stored messages
+
+Time Travel reads the messages a stream already stored, so storage adapters gained a read for them.
+
+- **`IEvDbStorageStreamAdapter.GetMessagesAsync(EvDbShardName shard, EvDbStreamAddress address, long fromOffset, long toOffset,
+  CancellationToken cancellation = default)`** is new. A custom storage adapter must implement it; a shard with no table or
+  collection must yield nothing. Postgres, SQL Server, MongoDB and the Testing adapter implement it.
+- **The relational adapter base has a new `protected abstract bool IsUndefinedTableException(Exception)`.** A custom relational
+  subclass must implement it, so a shard whose table does not exist reads as no messages.
+- **A hand-written implementation of a generated `I{Stream}Factory` interface must add `GetTimeTravelAsync`.**
+- **`DelayWhenEmptyAsync` moved** from `EvDb.Adapters.Internals` (`EvDb.Adapters.Store.Abstractions`) to
+  `EvDbContinuousFetchOptionsExtensions` in `EvDb.Core` (`EvDb.Abstractions`), so Time Travel and the adapters share it. Update
+  the `using` if you called it.
+
+### Fixed
+
+- **The Testing adapter keeps more than one snapshot per view.** Storing a second snapshot for the same view threw
+  `An element with the same key but a different value already exists`.
+- **The Testing adapter reads events from the cursor offset inclusively.** `GetEventsAsync` skipped the event at the cursor's
+  offset, unlike the Postgres, SQL Server and MongoDB adapters, so a read from offset N returned events N+1 and up.
+
+### Upgrading from 6.x
+
+- A custom `IEvDbStorageSnapshotAdapter` must add the `long? maxOffset` parameter and honor it.
+- Code that calls `GetSnapshotAsync` or `IEvDbViewFactory.GetAsync` with the `CancellationToken` as a positional argument
+  no longer compiles; name it (`cancellation:` / `cancellationToken:`).
+- Code that used the typed snapshot adapter must move to `IEvDbStorageSnapshotAdapter`.
+- A custom `IEvDbStorageStreamAdapter` must implement `GetMessagesAsync`, and a custom relational adapter subclass must
+  implement `IsUndefinedTableException`.
+- A hand-written implementation of a generated `I{Stream}Factory` must add `GetTimeTravelAsync`.
+- Code that called `DelayWhenEmptyAsync` must change its `using` to `EvDb.Core` (`EvDbContinuousFetchOptionsExtensions`).
+
 ## [6.0.1] - Unreleased
 
 ### Fixed

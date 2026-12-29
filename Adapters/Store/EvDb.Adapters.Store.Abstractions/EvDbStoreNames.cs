@@ -118,6 +118,8 @@ public static class EvDbStoreNames
             public static readonly string SpecVersion = toParamName(Projection.Message.SpecVersion);
             public static readonly string BatchSize = toParamName(nameof(EvDbGetMessagesParameters.BatchSize));
             public static readonly string SinceDate = toParamName(nameof(EvDbGetMessagesParameters.SinceDate));
+            public static readonly string FromOffset = toParamName("FromOffset");
+            public static readonly string ToOffset = toParamName("ToOffset");
         }
 
         #endregion //  Message
@@ -133,6 +135,7 @@ public static class EvDbStoreNames
             public static readonly string Offset = toParamName(Projection.Snapshot.Offset);
             public static readonly string StoreOffset = toParamName(Projection.Snapshot.StoreOffset);
             public static readonly string State = toParamName(Projection.Snapshot.State);
+            public static readonly string MaxOffset = toParamName("MaxOffset");
         }
 
         #endregion //  Snapshot

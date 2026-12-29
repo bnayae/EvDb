@@ -396,6 +396,7 @@ public partial class EvDbOutboxGenerator : BaseGenerator
 
         string shardEnum = string.Empty;
         string shardConvert = string.Empty;
+        string allShardsItems = string.Empty;
         if (hasShards)
         {
             string shardName = shardsSymbol!.Name;
@@ -404,6 +405,12 @@ public partial class EvDbOutboxGenerator : BaseGenerator
                          .Select(m => (IFieldSymbol)m)
                          .Select(m => new ShardInfo(m))
                          .ToArray();
+
+            allShardsItems = string.Join("", shardsConstants.Select(t =>
+                    $$"""
+                    ,
+                                        {{shardName}}.{{t.Name}}
+                    """));
 
             shardEnum = $$"""
                         public enum Shards
@@ -438,6 +445,22 @@ public partial class EvDbOutboxGenerator : BaseGenerator
         }
 
         #endregion // string shardEnum = , shardConvert = ...
+
+        #region string allShards = ...
+
+        string allShards = $$"""
+                    /// <summary>
+                    /// All the shards (tables/collections) of the outbox: the default shard and every shard of the outbox shards, without duplicates.
+                    /// </summary>
+                    public static readonly IImmutableList<EvDbShardName> ALL_SHARDS =
+                            ImmutableList.CreateRange(
+                                new EvDbShardName[]
+                                {
+                                    DEFAULT_SHARD_NAME{{allShardsItems}}
+                                }.Distinct());
+                """;
+
+        #endregion //  string allShards = ...
 
         #region string outboxToShards = ...
 
@@ -510,6 +533,8 @@ public partial class EvDbOutboxGenerator : BaseGenerator
                     public abstract class {{outboxName}}Base : IEvDbOutboxProducer {{iChannelToShards}}
                     {
                         public static readonly EvDbShardName DEFAULT_SHARD_NAME = "{{defaultShardName}}";
+                    {{allShards}}
+
                         private readonly {{streamName}} _evDbStream;
                         private readonly ILogger _logger;
                         private readonly JsonSerializerOptions? _serializationOptions;

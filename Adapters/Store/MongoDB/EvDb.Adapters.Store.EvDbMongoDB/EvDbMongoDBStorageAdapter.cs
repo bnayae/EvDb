@@ -1,6 +1,5 @@
 ﻿// Ignore Spelling: Mongo
 
-using EvDb.Adapters.Internals;
 using EvDb.Adapters.Store.Internals;
 using EvDb.Adapters.Store.MongoDB.Internals;
 using EvDb.Core;
@@ -207,6 +206,43 @@ internal sealed class EvDbMongoDBStorageAdapter : IEvDbStorageStreamAdapter, IEv
 
     #endregion //  GetRecordsFromOutboxAsync
 
+    #region IEvDbStorageStreamAdapter.GetMessagesAsync
+
+    async IAsyncEnumerable<EvDbMessageRecord> IEvDbStorageStreamAdapter.GetMessagesAsync(
+        EvDbShardName shard,
+        EvDbStreamAddress address,
+        long fromOffset,
+        long toOffset,
+        [EnumeratorCancellation] CancellationToken cancellation)
+    {
+        if (cancellation.IsCancellationRequested)
+            yield break;
+
+        // A shard that was never created has no messages: it must not be created by a read.
+        IMongoCollection<BsonDocument>? collection =
+                        await _collectionsSetup.GetOutboxCollectionIfExistsAsync(shard, cancellation);
+        if (collection == null)
+            yield break;
+
+        FilterDefinition<BsonDocument> filter = address.ToBsonFilter(fromOffset, toOffset);
+        IFindFluent<BsonDocument, BsonDocument> query = collection.Find(filter)
+                                                                  .Sort(QueryProvider.SortStreamMessages);
+        if (_logger.IsEnabled(LogLevel.Trace))
+            _logger.LogQuery(query.ToJson());
+
+        using IAsyncCursor<BsonDocument> cursor = await query.ToCursorAsync(cancellation);
+        while (!cancellation.IsCancellationRequested &&
+               await cursor.MoveNextAsync(cancellation))
+        {
+            foreach (BsonDocument doc in cursor.Current)
+            {
+                yield return doc.ToMessageRecord();
+            }
+        }
+    }
+
+    #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
+
     #region GetLastEventAsync
 
     async Task<long> IEvDbStorageStreamAdapter.GetLastOffsetAsync(
@@ -394,9 +430,14 @@ internal sealed class EvDbMongoDBStorageAdapter : IEvDbStorageStreamAdapter, IEv
     /// </summary>
     async Task<EvDbStoredSnapshotResult> IEvDbStorageSnapshotAdapter.GetSnapshotAsync(
                                                 EvDbViewAddress viewAddress,
+                                                long? maxOffset,
                                                 CancellationToken cancellation)
     {
-        FilterDefinition<BsonDocument> filter = viewAddress.ToBsonFilter();
+        if (maxOffset is long cap)
+            ArgumentOutOfRangeException.ThrowIfNegative(cap);
+        FilterDefinition<BsonDocument> filter = maxOffset is long max
+                                                    ? viewAddress.ToBsonFilter(max)
+                                                    : viewAddress.ToBsonFilter();
         if (_logger.IsEnabled(LogLevel.Trace))
             _logger.LogQuery(filter.ToJson());
 

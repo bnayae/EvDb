@@ -56,10 +56,15 @@ public partial class EvDbGenerator : BaseGenerator
         string relatedEventsTypesFullName = relatedEventsTypeSymbol.ToDisplayString();
 
         string? relatedTopicTypesFullName = null;
+        bool isGeneratedOutbox = false;
         if (args.Length == 2)
         {
             ITypeSymbol relatedTopicTypeSymbol = args[1];
             relatedTopicTypesFullName = relatedTopicTypeSymbol.ToDisplayString();
+            isGeneratedOutbox = relatedTopicTypeSymbol is INamedTypeSymbol outboxSymbol &&
+                                outboxSymbol.IsPartial() &&
+                                outboxSymbol.GetAttributes()
+                                    .Any(att => att.AttributeClass?.Name == EvDbOutboxGenerator.OUTBOX_ATT);
         }
 
         #region string streamType = ...
@@ -112,6 +117,30 @@ public partial class EvDbGenerator : BaseGenerator
         builder.AppendLine($$"""
                     public interface {{factoryInterface}}: IEvDbStreamFactory<{{streamInterface}}>
                     { 
+                        /// <summary>
+                        /// Travel through a stream's history, one step per event, starting at `startingOffset`.
+                        /// Each step holds the event, the views right after it, and the outbox messages it produced.
+                        /// Nothing is written to the storage.
+                        /// ⚠ the step's views are live: the same object on every step, folded in place on the next step.
+                        /// With selected views, the views that were not selected stay at their empty state.
+                        /// Cancelling while a storage read is in flight may throw `OperationCanceledException`;
+                        /// cancelling while waiting at the head of the stream (`ContinueWhenEmpty`) ends the enumeration quietly.
+                        /// </summary>
+                        /// <typeparam name="TId">The type of the stream identifier.</typeparam>
+                        /// <param name="streamId">
+                        /// The stream identifier.
+                        /// It's the dynamic part of the stream address along with the static part of `address` 
+                        /// </param>
+                        /// <param name="startingOffset">The offset of the first step (offsets start at 1).</param>
+                        /// <param name="options">The Time Travel options (`EvDbTimeTravelOptions.Default` when null).</param>
+                        /// <param name="cancellationToken">The cancellation token.</param>
+                        /// <returns>One step per event: the event, the views right after it, and the messages it produced.</returns>
+                        IAsyncEnumerable<EvDbTimeTravelStep<{{streamName}}Views>> GetTimeTravelAsync<TId>(
+                            TId streamId,
+                            long startingOffset,
+                            EvDbTimeTravelOptions? options = null,
+                            CancellationToken cancellationToken = default)
+                            where TId : notnull;
                     }
                     """);
         context.AddSource(typeSymbol.StandardPathIgnoreSymbolName("Factories", "Interfaces", factoryInterface), builder.ToString());
@@ -133,7 +162,20 @@ public partial class EvDbGenerator : BaseGenerator
                         factoryOf{{viewRef.ViewTypeName}}{{i}}
             """);
 
+        string outboxShards = isGeneratedOutbox
+                        ? $$"""
+
+                            #region OutboxShards
+
+                            protected override IImmutableList<EvDbShardName> OutboxShards => {{relatedTopicTypesFullName}}.ALL_SHARDS;
+
+                            #endregion // OutboxShards
+
+                        """
+                        : string.Empty;
+
         builder.ClearAndAppendHeader(syntax, typeSymbol);
+        builder.AppendLine("using System.Runtime.CompilerServices;");
         builder.AppendLine("using Microsoft.Extensions.DependencyInjection;");
         builder.AppendLine("using Microsoft.Extensions.Logging;");
         builder.AppendLine();
@@ -187,6 +229,34 @@ public partial class EvDbGenerator : BaseGenerator
                         }
                     
                         #endregion // OnCreate                    
+                    {{outboxShards}}
+                        #region GetTimeTravelAsync
+
+                        async IAsyncEnumerable<EvDbTimeTravelStep<{{streamName}}Views>> {{factoryInterface}}.GetTimeTravelAsync<TId>(
+                                TId streamId,
+                                long startingOffset,
+                                EvDbTimeTravelOptions? options,
+                                [EnumeratorCancellation] CancellationToken cancellationToken)
+                        {
+                            if (cancellationToken.IsCancellationRequested)
+                                yield break;
+
+                            IAsyncEnumerable<EvDbTimeTravelStep<IImmutableList<IEvDbViewStore>>> steps =
+                                GetTimeTravelCoreAsync(
+                                        streamId.ToString()!,
+                                        startingOffset,
+                                        options ?? EvDbTimeTravelOptions.Default,
+                                        cancellationToken);
+
+                            {{streamName}}Views? views = null;
+                            await foreach (EvDbTimeTravelStep<IImmutableList<IEvDbViewStore>> step in steps)
+                            {
+                                views ??= new {{streamName}}Views(step.Views);
+                                yield return new EvDbTimeTravelStep<{{streamName}}Views>(step.Event, views, step.Messages);
+                            }
+                        }
+
+                        #endregion // GetTimeTravelAsync
                     }
                     """);
         context.AddSource(typeSymbol.StandardPath("Factories"), builder.ToString());
@@ -467,8 +537,7 @@ public partial class EvDbGenerator : BaseGenerator
             builder.AppendLine($$"""
                     internal partial class {{viewRef.ViewTypeName}}Factory: IEvDbViewFactory
                     { 
-                        private readonly IEvDbTypedStorageSnapshotAdapter? _typedStorageAdapter;                        
-                        private readonly IEvDbStorageSnapshotAdapter? _storageAdapter;                        
+                        private readonly IEvDbStorageSnapshotAdapter _storageAdapter;                        
                         private readonly ILogger _logger;
                              
                         
@@ -479,13 +548,9 @@ public partial class EvDbGenerator : BaseGenerator
                                         IServiceProvider serviceProvider,
                                         ILogger<{{viewRef.ViewTypeName}}> logger)
                         {
-                           _typedStorageAdapter = serviceProvider.GetKeyedService<IEvDbTypedStorageSnapshotAdapter>("{{streamType}}:{{viewRef.ViewPropName}}");
-                           if(_typedStorageAdapter == null)
-                           {
-                                _storageAdapter = 
-                                    serviceProvider.GetKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}:{{viewRef.ViewPropName}}") ??
-                                    serviceProvider.GetRequiredKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}");
-                            }
+                            _storageAdapter = 
+                                serviceProvider.GetKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}:{{viewRef.ViewPropName}}") ??
+                                serviceProvider.GetRequiredKeyedService<IEvDbStorageSnapshotAdapter>("{{streamType}}");
                             _logger = logger;
                         } 
 
@@ -496,54 +561,22 @@ public partial class EvDbGenerator : BaseGenerator
                                                 JsonSerializerOptions? options, 
                                                 TimeProvider? timeProvider) 
                         {
-                            if(_typedStorageAdapter != null)
-                            {
-                                return new {{viewRef.ViewTypeName}}(
-                                                    address, 
-                                                    _typedStorageAdapter, 
-                                                    timeProvider, 
-                                                    _logger, 
-                                                    options);
-                            }
                             return new {{viewRef.ViewTypeName}}(
                                                     address, 
-                                                    _storageAdapter!, 
+                                                    _storageAdapter, 
                                                     timeProvider, 
                                                     _logger, 
                                                     options);
-                                            }
+                        }
                     
                         async Task<IEvDbViewStore> IEvDbViewFactory.GetAsync(
                                                 EvDbViewAddress viewAddress,
                                                 JsonSerializerOptions? options,
                                                 TimeProvider? timeProvider,
+                                                long? maxOffset,
                                                 CancellationToken cancellationToken)
                         {
-                            if(_typedStorageAdapter != null && _typedStorageAdapter.CanHandle<{{viewRef.ViewStateTypeFullName}}>(viewAddress))
-                            {
-                                EvDbStoredSnapshotResultBase snapData = await  _typedStorageAdapter.GetSnapshotAsync(viewAddress, cancellationToken);
-                              
-                                if(snapData == EvDbStoredSnapshotResultBase.None)
-                                {
-                                    return new {{viewRef.ViewTypeName}}(
-                                                viewAddress,
-                                                _typedStorageAdapter, 
-                                                timeProvider, 
-                                                _logger, 
-                                                options);
-                                }
-
-                                var typedSnapshot = (EvDbStoredSnapshotResult<{{viewRef.ViewStateTypeFullName}}>)snapData;
-                                
-                                return new {{viewRef.ViewTypeName}}(
-                                                viewAddress,
-                                                _typedStorageAdapter, 
-                                                timeProvider, 
-                                                _logger, 
-                                                typedSnapshot,
-                                                options);
-                            }                    
-                            EvDbStoredSnapshotResult snapshot = await _storageAdapter!.GetSnapshotAsync(viewAddress, cancellationToken);
+                            EvDbStoredSnapshotResult snapshot = await _storageAdapter.GetSnapshotAsync(viewAddress, maxOffset, cancellationToken);
                             return new {{viewRef.ViewTypeName}}(
                                                 viewAddress,
                                                 _storageAdapter, 

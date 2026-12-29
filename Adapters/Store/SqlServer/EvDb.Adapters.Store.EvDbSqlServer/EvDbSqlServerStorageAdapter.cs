@@ -104,6 +104,17 @@ internal class EvDbSqlServerStorageAdapter : EvDbRelationalStorageAdapter
 
     #endregion //  IsOccException
 
+    #region IsUndefinedTableException
+
+    protected override bool IsUndefinedTableException(Exception exception)
+    {
+        // 208: Invalid object name
+        bool result = exception is SqlException sqlException && sqlException.Number == 208;
+        return result;
+    }
+
+    #endregion //  IsUndefinedTableException
+
     #region ToEventsTvp
 
     private static IEnumerable<SqlDataRecord> ToEventsTvp(EvDbEventRecord[] events)
