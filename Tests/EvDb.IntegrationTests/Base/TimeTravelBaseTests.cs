@@ -21,7 +21,11 @@ public abstract class TimeTravelBaseTests : BaseIntegrationTests
 
     // The views' storage names (StatsView and StudentStatsView are internal to the scenes assembly).
     private static readonly string[] ViewNames = ["stats", "student-stats"];
-    private static readonly long?[] SnapshotCaps = [null, 50, STARTING_OFFSET, 200];
+    // Uncapped, then every 5th offset: a snapshot written at any probed offset changes the sequence.
+    private static readonly long?[] SnapshotCaps = [null, .. Enumerable.Range(0, EVENTS / 5).Select(i => (long?)(1 + i * 5))];
+
+    // Above the default Max Pool Size (100) of Npgsql and SqlClient: a leaked connection per early break exhausts the pool.
+    private const int EARLY_BREAKS = 110;
 
     private readonly IEvDbSchoolStreamFactory _factory;
     private readonly Lazy<IEvDbStorageStreamAdapter> _streamAdapter;
@@ -151,15 +155,19 @@ public abstract class TimeTravelBaseTests : BaseIntegrationTests
     {
         EvDbStreamAddress address = await StoreStreamAsync();
 
-        int taken = 0;
-        await foreach (var step in _factory.GetTimeTravelAsync(address.StreamId, STARTING_OFFSET))
+        // Each early break must release its reader and connection, otherwise the pool runs dry.
+        for (int i = 0; i < EARLY_BREAKS; i++)
         {
-            if (++taken == 3)
-                break;
+            int taken = 0;
+            await foreach (var step in _factory.GetTimeTravelAsync(address.StreamId, STARTING_OFFSET))
+            {
+                if (++taken == 3)
+                    break;
+            }
+            Assert.Equal(3, taken);
         }
 
         IEvDbSchoolStream stream = await _factory.GetAsync(address.StreamId) ?? throw new InvalidOperationException("stream not found");
-        Assert.Equal(3, taken);
         Assert.Equal(EVENTS, stream.StoredOffset);
     }
 
