@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 
 namespace EvDb.Core;
 
@@ -24,6 +24,8 @@ public readonly record struct EvDbTimeTravelOptions
 
     /// <summary>
     /// View names to fold. Empty means all views.
+    /// A name is matched (ordinal) against the view's storage name, <see cref="IEvDbViewFactory.ViewName"/>
+    /// (e.g. <c>"stats"</c>), not against the <c>{Stream}Views</c> property name (e.g. <c>ALL</c>).
     /// </summary>
     public IImmutableList<string> SelectedViews { get; init; } = ImmutableList<string>.Empty;
 
