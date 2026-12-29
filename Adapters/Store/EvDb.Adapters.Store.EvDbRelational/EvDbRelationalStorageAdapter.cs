@@ -1,7 +1,6 @@
 ﻿// Ignore Spelling: Occ
 
 using Dapper;
-using EvDb.Adapters.Internals;
 using EvDb.Core.Adapters.Internals;
 using Microsoft.Extensions.Logging;
 using System.Collections.Immutable;

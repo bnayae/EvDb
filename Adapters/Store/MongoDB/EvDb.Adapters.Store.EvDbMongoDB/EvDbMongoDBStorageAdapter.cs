@@ -1,6 +1,5 @@
 ﻿// Ignore Spelling: Mongo
 
-using EvDb.Adapters.Internals;
 using EvDb.Adapters.Store.Internals;
 using EvDb.Adapters.Store.MongoDB.Internals;
 using EvDb.Core;
