@@ -258,7 +258,7 @@ public abstract class EvDbStreamFactoryBase<T> : IEvDbStreamFactory<T>
 
     /// <summary>
     /// Reads the stored outbox messages of the batch's events at or after <paramref name="startingOffset"/>,
-    /// grouped by offset; within an offset, in <see cref="OutboxShards"/> order, then the storage order.
+    /// grouped by offset; within an offset, in shard order (the <see cref="OutboxShards"/> order), then by channel, then by message type.
     /// </summary>
     /// <param name="address">The stream address.</param>
     /// <param name="tags">The stream's telemetry tags.</param>

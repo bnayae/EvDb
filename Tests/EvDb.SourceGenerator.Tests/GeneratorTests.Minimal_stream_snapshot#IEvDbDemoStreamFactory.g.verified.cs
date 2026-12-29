@@ -22,8 +22,10 @@ public interface IEvDbDemoStreamFactory: IEvDbStreamFactory<IEvDbDemoStream>
     /// Nothing is written to the storage.
     /// ⚠ the step's views are live: the same object on every step, folded in place on the next step.
     /// With selected views, the views that were not selected stay at their empty state.
+    /// Cancelling while a storage read is in flight may throw `OperationCanceledException`;
+    /// cancelling while waiting at the head of the stream (`ContinueWhenEmpty`) ends the enumeration quietly.
     /// </summary>
-    /// <typeparam name="TId"></typeparam>
+    /// <typeparam name="TId">The type of the stream identifier.</typeparam>
     /// <param name="streamId">
     /// The stream identifier.
     /// It's the dynamic part of the stream address along with the static part of `address` 
@@ -31,7 +33,7 @@ public interface IEvDbDemoStreamFactory: IEvDbStreamFactory<IEvDbDemoStream>
     /// <param name="startingOffset">The offset of the first step (offsets start at 1).</param>
     /// <param name="options">The Time Travel options (`EvDbTimeTravelOptions.Default` when null).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns></returns>
+    /// <returns>One step per event: the event, the views right after it, and the messages it produced.</returns>
     IAsyncEnumerable<EvDbTimeTravelStep<EvDbDemoStreamViews>> GetTimeTravelAsync<TId>(
         TId streamId,
         long startingOffset,
