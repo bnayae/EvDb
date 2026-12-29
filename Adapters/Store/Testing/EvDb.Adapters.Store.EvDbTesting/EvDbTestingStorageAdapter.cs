@@ -102,7 +102,9 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
                                        .Where(m => m.ShardName == shard &&
                                                    m.StreamCursor.Offset >= fromOffset &&
                                                    m.StreamCursor.Offset <= toOffset)
-                                       .OrderBy(m => m.StreamCursor.Offset);
+                                       .OrderBy(m => m.StreamCursor.Offset)
+                                       .ThenBy(m => m.Channel.Value, StringComparer.Ordinal)
+                                       .ThenBy(m => m.MessageType.ToString(), StringComparer.Ordinal);
             foreach (EvDbMessage message in messages)
             {
                 yield return message;

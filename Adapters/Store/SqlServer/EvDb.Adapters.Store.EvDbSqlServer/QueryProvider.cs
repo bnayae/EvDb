@@ -99,8 +99,7 @@ internal static class QueryProvider
                     AND {{Fields.Message.Offset}} BETWEEN {{Parameters.Message.FromOffset}} AND {{Parameters.Message.ToOffset}}
                 ORDER BY {{Fields.Message.Offset}} ASC,
                          {{Fields.Message.Channel}} ASC,
-                         {{Fields.Message.MessageType}} ASC,
-                         {{Fields.Event.Id}} ASC;
+                         {{Fields.Message.MessageType}} ASC;
                 """,
             // take a look at https://www.learndapper.com/saving-data/insert
             SaveEvents = $"{tblInitial}InsertEventsBatch_Events",

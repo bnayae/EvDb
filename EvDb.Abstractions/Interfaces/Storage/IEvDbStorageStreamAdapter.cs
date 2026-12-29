@@ -22,7 +22,7 @@ public interface IEvDbStorageStreamAdapter : IEvDbChangeStream
     /// <param name="fromOffset">The first offset (inclusive)</param>
     /// <param name="toOffset">The last offset (inclusive)</param>
     /// <param name="cancellation">The cancellation.</param>
-    /// <returns>Messages ordered by offset</returns>
+    /// <returns>Messages ordered by offset, then channel, then message type</returns>
     IAsyncEnumerable<EvDbMessageRecord> GetMessagesAsync(
                                 EvDbShardName shard,
                                 EvDbStreamAddress address,

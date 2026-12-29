@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 /// <summary>
 /// Calls the stream adapter directly and checks
 /// <see cref="IEvDbStorageStreamAdapter.GetMessagesAsync"/>: the messages of one stream and one shard,
-/// within an inclusive offset range, ordered by offset.
+/// within an inclusive offset range, ordered by offset, then channel, then message type.
 /// The fixture is a School stream (offsets 1-7: an enlisted student and 6 passing grades) whose outbox writes
 /// to <see cref="OutboxShards.Messaging"/> (channels 2 and 3) and <see cref="OutboxShards.MessagingVip"/> (channel 3),
 /// next to a second School stream.
@@ -130,5 +130,24 @@ public abstract class StreamMessagesBaseTests : BaseIntegrationTests
         EvDbMessageRecord[] messages = await GetMessagesAsync(OutboxShards.Messaging, address, 5, 3);
 
         Assert.Empty(messages);
+    }
+
+    [Fact]
+    public virtual async Task GetMessages_WithinOffset_OrderedByChannelThenMessageType()
+    {
+        EvDbStreamAddress address = await StoreStreamAsync(GRADES);
+
+        EvDbMessageRecord[] messages = await GetMessagesAsync(OutboxShards.Messaging, address, 1, 100);
+
+        var offsetGroups = messages.GroupBy(m => m.Offset).ToArray();
+        Assert.Contains(offsetGroups, g => g.Count() >= 2); // not vacuous
+        foreach (var group in offsetGroups)
+        {
+            var actual = group.Select(m => (m.Channel, m.MessageType)).ToArray();
+            var expected = actual.OrderBy(m => m.Channel, StringComparer.Ordinal)
+                                 .ThenBy(m => m.MessageType, StringComparer.Ordinal)
+                                 .ToArray();
+            Assert.Equal(expected, actual);
+        }
     }
 }
