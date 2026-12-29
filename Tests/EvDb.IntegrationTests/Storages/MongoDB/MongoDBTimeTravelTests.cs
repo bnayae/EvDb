@@ -1,0 +1,17 @@
+namespace EvDb.Core.Tests;
+
+using EvDb.Adapters.Store.MongoDB;
+using Xunit.Abstractions;
+
+[Trait("Kind", "Integration")]
+[Trait("DB", "MongoDB")]
+public class MongoDBTimeTravelTests : TimeTravelBaseTests
+{
+    public MongoDBTimeTravelTests(ITestOutputHelper output) :
+        base(output, StoreType.MongoDB)
+    {
+    }
+
+    protected override IEvDbStorageStreamAdapter CreateStreamAdapter(EvDbStorageContext context) =>
+        EvDbMongoDBStorageAdapterFactory.CreateStreamAdapter(_logger, StoreType.MongoDB.GetConnectionString(), context, []);
+}
