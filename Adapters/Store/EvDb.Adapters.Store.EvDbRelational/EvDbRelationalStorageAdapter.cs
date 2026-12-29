@@ -3,6 +3,7 @@
 using Dapper;
 using EvDb.Core.Adapters.Internals;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Data;
 using System.Data.Common;
@@ -158,6 +159,8 @@ public abstract class EvDbRelationalStorageAdapter :
     protected abstract string DatabaseType { get; }
 
     #endregion //  DatabaseType
+
+    private readonly ConcurrentDictionary<EvDbShardName, bool> _existingOutboxShards = new();
 
     #region StreamQueries
 
@@ -483,11 +486,14 @@ public abstract class EvDbRelationalStorageAdapter :
         [EnumeratorCancellation] CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        using DbConnection conn = await InitAsync();
+        if (!await IsOutboxShardExistsAsync(conn, shard))
+            yield break; // A shard whose table was never created holds no messages.
+
         string query = string.Format(StreamQueries.GetMessagesOfStream, shard);
         _logger.LogQuery(query);
 
         var parameters = new { StreamType = address.StreamType.Value, address.StreamId, FromOffset = fromOffset, ToOffset = toOffset };
-        using DbConnection conn = await InitAsync();
         DbDataReader? openedReader = null;
         try
         {
@@ -495,7 +501,7 @@ public abstract class EvDbRelationalStorageAdapter :
         }
         catch (Exception ex) when (IsUndefinedTableException(ex))
         {
-            // A shard whose table was never created holds no messages.
+            // The table disappeared between the existence check and the read.
         }
         if (openedReader is null)
             yield break;
@@ -510,6 +516,28 @@ public abstract class EvDbRelationalStorageAdapter :
     }
 
     #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
+
+    #region IsOutboxShardExistsAsync
+
+    /// <summary>
+    /// Checks the shard's outbox table exists with a catalog query that cannot fail,
+    /// so a missing table doesn't raise a database error (which also aborts an ambient transaction).
+    /// Only a positive answer is cached: a shard migrated while the process runs starts returning messages.
+    /// </summary>
+    private async Task<bool> IsOutboxShardExistsAsync(DbConnection conn, EvDbShardName shard)
+    {
+        if (_existingOutboxShards.ContainsKey(shard))
+            return true;
+
+        string query = string.Format(StreamQueries.OutboxShardExists, shard);
+        _logger.LogQuery(query);
+        bool exists = await conn.ExecuteScalarAsync<bool>(query);
+        if (exists)
+            _existingOutboxShards.TryAdd(shard, true);
+        return exists;
+    }
+
+    #endregion //  IsOutboxShardExistsAsync
 
     #region IEvDbStorageStreamAdapter.GetLastOffsetAsync
 

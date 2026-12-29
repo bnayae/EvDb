@@ -25,6 +25,10 @@ public readonly partial record struct EvDbStreamAdapterQueryTemplates
     /// </summary>
     public string GetMessagesOfStream { get; init; }
     /// <summary>
+    /// Check whether a shard's outbox table exists (a single boolean value).
+    /// </summary>
+    public string OutboxShardExists { get; init; }
+    /// <summary>
     /// Save Events.
     /// </summary>
     public string SaveEvents { get; init; }

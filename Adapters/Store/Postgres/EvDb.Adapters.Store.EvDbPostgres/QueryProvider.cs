@@ -107,6 +107,9 @@ internal static class QueryProvider
                          {{Fields.Message.Channel}} ASC,
                          {{Fields.Message.MessageType}} ASC;
                 """,
+            OutboxShardExists = $$"""
+                SELECT to_regclass('{{tblInitial}}{0}') IS NOT NULL;
+                """,
             SaveEvents = $$"""
              INSERT INTO {{tblInitial}}events 
                     ({{Fields.Event.Id}}, 

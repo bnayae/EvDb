@@ -101,6 +101,9 @@ internal static class QueryProvider
                          {{Fields.Message.Channel}} ASC,
                          {{Fields.Message.MessageType}} ASC;
                 """,
+            OutboxShardExists = $$"""
+                SELECT CASE WHEN OBJECT_ID('{{tblInitial}}{0}', 'U') IS NULL THEN 0 ELSE 1 END;
+                """,
             // take a look at https://www.learndapper.com/saving-data/insert
             SaveEvents = $"{tblInitial}InsertEventsBatch_Events",
             SaveToOutbox = $$"""{{tblInitial}}InsertOutboxBatch_{0}"""

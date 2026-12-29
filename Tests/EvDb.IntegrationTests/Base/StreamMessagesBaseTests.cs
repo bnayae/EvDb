@@ -5,6 +5,7 @@ using EvDb.Core.Adapters;
 using EvDb.Scenes;
 using EvDb.UnitTests;
 using Microsoft.Extensions.DependencyInjection;
+using System.Transactions;
 using Xunit.Abstractions;
 
 /// <summary>
@@ -120,6 +121,21 @@ public abstract class StreamMessagesBaseTests : BaseIntegrationTests
         EvDbMessageRecord[] messages = await GetMessagesAsync(NEVER_MIGRATED_SHARD, address, 1, 100);
 
         Assert.Empty(messages);
+    }
+
+    [Fact]
+    public virtual async Task GetMessages_ShardNeverMigrated_InsideTransaction_DoesNotBreakLaterReads()
+    {
+        EvDbStreamAddress address = await StoreStreamAsync(GRADES);
+
+        using var scope = new TransactionScope(TransactionScopeOption.Required,
+                                               TransactionScopeAsyncFlowOption.Enabled);
+        EvDbMessageRecord[] missing = await GetMessagesAsync(NEVER_MIGRATED_SHARD, address, 1, 100);
+        EvDbMessageRecord[] vip = await GetMessagesAsync(OutboxShards.MessagingVip, address, 1, 100);
+        scope.Complete();
+
+        Assert.Empty(missing);
+        Assert.Equal(GRADES, vip.Length);
     }
 
     [Fact]
