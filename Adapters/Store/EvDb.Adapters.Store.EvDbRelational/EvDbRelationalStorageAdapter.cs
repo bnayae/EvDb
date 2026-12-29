@@ -473,6 +473,24 @@ public abstract class EvDbRelationalStorageAdapter :
 
     #region IEvDbStorageStreamAdapter Members
 
+    #region IEvDbStorageStreamAdapter.GetMessagesAsync
+
+    async IAsyncEnumerable<EvDbMessageRecord> IEvDbStorageStreamAdapter.GetMessagesAsync(
+        EvDbShardName shard,
+        EvDbStreamAddress address,
+        long fromOffset,
+        long toOffset,
+        [EnumeratorCancellation] CancellationToken cancellation)
+    {
+        await Task.CompletedTask;
+        throw new NotSupportedException("GetMessagesAsync");
+        #pragma warning disable CS0162 // Unreachable code detected
+        yield break;
+        #pragma warning restore CS0162
+    }
+
+    #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
+
     #region IEvDbStorageStreamAdapter.GetLastOffsetAsync
 
     async Task<long> IEvDbStorageStreamAdapter.GetLastOffsetAsync(

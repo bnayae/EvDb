@@ -206,6 +206,24 @@ internal sealed class EvDbMongoDBStorageAdapter : IEvDbStorageStreamAdapter, IEv
 
     #endregion //  GetRecordsFromOutboxAsync
 
+    #region IEvDbStorageStreamAdapter.GetMessagesAsync
+
+    async IAsyncEnumerable<EvDbMessageRecord> IEvDbStorageStreamAdapter.GetMessagesAsync(
+        EvDbShardName shard,
+        EvDbStreamAddress address,
+        long fromOffset,
+        long toOffset,
+        [EnumeratorCancellation] CancellationToken cancellation)
+    {
+        await Task.CompletedTask;
+        throw new NotSupportedException("GetMessagesAsync");
+        #pragma warning disable CS0162 // Unreachable code detected
+        yield break;
+        #pragma warning restore CS0162
+    }
+
+    #endregion //  IEvDbStorageStreamAdapter.GetMessagesAsync
+
     #region GetLastEventAsync
 
     async Task<long> IEvDbStorageStreamAdapter.GetLastOffsetAsync(
