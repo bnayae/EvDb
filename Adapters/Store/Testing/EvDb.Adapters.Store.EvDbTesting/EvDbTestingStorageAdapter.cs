@@ -43,7 +43,7 @@ internal sealed class EvDbTestingStorageAdapter : IEvDbStorageStreamAdapter, IEv
         if (_streamStorage.Store.TryGetValue(streamCursor, out EvDbTestingStreamData? storedStream))
         {
             var events = storedStream.Events
-                                     .SkipWhile(e => e.StreamCursor.Offset <= streamCursor.Offset);
+                                     .SkipWhile(e => e.StreamCursor.Offset < streamCursor.Offset);
             foreach (var storedEvent in events)
             {
                 yield return storedEvent;

@@ -27,6 +27,8 @@ the typed snapshot storage adapter, which had no known users, is removed. No sto
 
 - **The Testing adapter keeps more than one snapshot per view.** Storing a second snapshot for the same view threw
   `An element with the same key but a different value already exists`.
+- **The Testing adapter reads events from the cursor offset inclusively.** `GetEventsAsync` skipped the event at the cursor's
+  offset, unlike the Postgres, SQL Server and MongoDB adapters, so a read from offset N returned events N+1 and up.
 
 ### Upgrading from 6.x
 
