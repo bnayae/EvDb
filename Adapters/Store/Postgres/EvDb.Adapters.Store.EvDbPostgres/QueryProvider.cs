@@ -68,6 +68,11 @@ internal static class QueryProvider
                 FROM {{tblInitial}}{0}
                 WHERE 
                     {{Fields.Message.StoredAt}} >= {{Parameters.Message.SinceDate}} 
+                    -- keyset: continue after the last message read, in the ORDER BY order
+                    AND ({{Fields.Message.StoredAt}} > {{Parameters.Message.SinceDate}}
+                         OR NOT {{Parameters.Message.HasCursor}}
+                         OR ("{{Fields.Message.Offset}}", {{Fields.Message.Channel}}, {{Fields.Message.MessageType}}, {{Fields.Message.Id}})
+                            > ({{Parameters.Message.AfterOffset}}, {{Parameters.Message.AfterChannel}}, {{Parameters.Message.AfterMessageType}}, {{Parameters.Message.AfterId}}))
                     AND {{Fields.Message.StoredAt}} < (CURRENT_TIMESTAMP - INTERVAL '1 millisecond')
                     AND (cardinality({{Parameters.Message.Channels}}) = 0 
                          OR
@@ -76,10 +81,10 @@ internal static class QueryProvider
                          OR
                         {{Fields.Message.MessageType}} = ANY({{Parameters.Message.MessageTypes}}))
                 ORDER BY {{Fields.Message.StoredAt}} ASC, 
-                         "{{Fields.Event.Offset}}" ASC, 
+                         "{{Fields.Message.Offset}}" ASC, 
                          {{Fields.Message.Channel}} ASC, 
                          {{Fields.Message.MessageType}} ASC, 
-                         {{Fields.Event.Id}} ASC
+                         {{Fields.Message.Id}} ASC
                 LIMIT {{Parameters.Message.BatchSize}};
                 """,
             GetMessagesOfStream = $$"""

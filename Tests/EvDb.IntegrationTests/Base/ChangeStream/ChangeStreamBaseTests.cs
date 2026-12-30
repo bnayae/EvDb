@@ -390,6 +390,49 @@ public abstract class ChangeStreamBaseTests : BaseIntegrationTests
 
     #endregion //  ChangeStream_SubscribeToMessageRecords_Succeed
 
+    #region ChangeStream_GetMessages_MoreThanABatchInOneSave_Succeed
+
+    /// <summary>
+    /// One save writes more messages than a fetch batch (300).
+    /// On Postgres they all share one stored_at (the transaction's start time),
+    /// so paging by stored_at alone re-reads the first batch forever.
+    /// Paging must continue after the last message read (stored_at, offset, channel, message type, id).
+    /// </summary>
+    [Fact]
+    public virtual async Task ChangeStream_GetMessages_MoreThanABatchInOneSave_Succeed()
+    {
+        const int BATCH_SIZE = 300;
+        int count = BATCH_SIZE * 2 + 50;
+        var cancellationDucraion = Debugger.IsAttached
+                                        ? TimeSpan.FromMinutes(10)
+                                        : TimeSpan.FromSeconds(10);
+
+        using var cts = new CancellationTokenSource(cancellationDucraion);
+        var cancellationToken = cts.Token;
+        var startAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        await ProcuceStudentReceivedGradeAsync(count); // a single save (one transaction)
+        await Task.Delay(50); // Change stream ignore last ms
+
+        EvDbShardName shard = EvDbNoViewsOutbox.DEFAULT_SHARD_NAME;
+        IAsyncEnumerable<ActivityBag<EvDbMessage>> messages =
+                        _changeStream.GetFromOutboxAsync(shard, startAt, EvDbContinuousFetchOptions.ContinueWhenEmpty, cancellationToken);
+
+        var seen = new HashSet<long>();
+        await foreach (EvDbMessage message in messages)
+        {
+            if (message.StreamCursor.StreamId != _streamId.ToString())
+                continue;
+            Assert.True(seen.Add(message.StreamCursor.Offset), $"Offset {message.StreamCursor.Offset} was delivered twice");
+            if (seen.Count == count)
+                await cts.CancelAsync();
+        }
+
+        Assert.Equal(count, seen.Count);
+    }
+
+    #endregion //  ChangeStream_GetMessages_MoreThanABatchInOneSave_Succeed
+
     #region ProcuceStudentReceivedGradeAsync
 
     private async Task ProcuceStudentReceivedGradeAsync(int numOfGrades = 3, int seed = 0)

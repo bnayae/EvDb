@@ -42,7 +42,7 @@ internal static class QueryProvider
                     AND {Fields.Event.Offset} >= {Parameters.Event.SinceOffset};
                 """,
             GetMessages = $$"""
-                SELECT
+                SELECT TOP ({{Parameters.Message.BatchSize}})
                     {{Fields.Message.Id}} as {{Projection.Message.Id}},
                     {{Fields.Message.StreamType}} as {{Projection.Message.StreamType}},
                     {{Fields.Message.StreamId}} as {{Projection.Message.StreamId}},
@@ -61,6 +61,17 @@ internal static class QueryProvider
                 FROM {{tblInitial}}{0} WITH (READCOMMITTEDLOCK)                
                 WHERE 
                     {{Fields.Message.StoredAt}} >= {{Parameters.Message.SinceDate}}
+                    -- keyset: continue after the last message read, in the ORDER BY order
+                    AND ({{Fields.Message.StoredAt}} > {{Parameters.Message.SinceDate}}
+                         OR {{Parameters.Message.HasCursor}} = 0
+                         OR {{Fields.Message.Offset}} > {{Parameters.Message.AfterOffset}}
+                         OR ({{Fields.Message.Offset}} = {{Parameters.Message.AfterOffset}}
+                             AND ({{Fields.Message.Channel}} > {{Parameters.Message.AfterChannel}}
+                                  OR ({{Fields.Message.Channel}} = {{Parameters.Message.AfterChannel}}
+                                      -- message_type is VARCHAR: compare as VARCHAR so the order matches ORDER BY
+                                      AND ({{Fields.Message.MessageType}} > CAST({{Parameters.Message.AfterMessageType}} AS VARCHAR(MAX))
+                                           OR ({{Fields.Message.MessageType}} = CAST({{Parameters.Message.AfterMessageType}} AS VARCHAR(MAX))
+                                               AND {{Fields.Message.Id}} > {{Parameters.Message.AfterId}}))))))
                     AND {{Fields.Message.StoredAt}} < DATEADD(MICROSECOND, -1000, SYSDATETIME())
                     AND (
                         ISNULL({{Parameters.Message.Channels}}, '') = ''
@@ -71,10 +82,10 @@ internal static class QueryProvider
                         OR {{Fields.Message.MessageType}} IN {{Parameters.Message.MessageTypes}}
                     )                         
                 ORDER BY {{Fields.Message.StoredAt}} ASC, 
-                         {{Fields.Event.Offset}} ASC, 
+                         {{Fields.Message.Offset}} ASC, 
                          {{Fields.Message.Channel}} ASC, 
                          {{Fields.Message.MessageType}} ASC, 
-                         {{Fields.Event.Id}} ASC;
+                         {{Fields.Message.Id}} ASC;
                 """,
             GetMessagesOfStream = $$"""
                 SELECT
