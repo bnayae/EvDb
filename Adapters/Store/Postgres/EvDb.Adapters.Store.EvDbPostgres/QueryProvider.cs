@@ -136,7 +136,7 @@ internal static class QueryProvider
                     UNNEST({{Parameters.Event.Offset}}), 
                     UNNEST({{Parameters.Event.EventType}}), 
                     UNNEST({{Parameters.Event.CapturedAt}}), 
-                    NOW() AT TIME ZONE 'UTC', 
+                    NOW(), -- an instant; NOW() AT TIME ZONE 'UTC' is zone-less and is re-read in the session time zone
                     UNNEST({{Parameters.Event.CapturedBy}}), 
                     UNNEST({{Parameters.Event.TraceParent}}), 
                     UNNEST({{Parameters.Event.Baggage}}), 
@@ -171,7 +171,7 @@ internal static class QueryProvider
                     UNNEST({{Parameters.Message.EventType}}), 
                     UNNEST({{Parameters.Message.CapturedBy}}), 
                     UNNEST({{Parameters.Message.CapturedAt}}), 
-                    NOW() AT TIME ZONE 'UTC', 
+                    NOW(), -- an instant; NOW() AT TIME ZONE 'UTC' is zone-less and is re-read in the session time zone
                     UNNEST({{Parameters.Message.TraceParent}}), 
                     UNNEST({{Parameters.Message.Baggage}}), 
                     UNNEST({{Parameters.Message.SpecVersion}}), 

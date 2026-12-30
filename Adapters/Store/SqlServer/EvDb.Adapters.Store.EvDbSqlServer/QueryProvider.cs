@@ -72,7 +72,7 @@ internal static class QueryProvider
                                       AND ({{Fields.Message.MessageType}} > CAST({{Parameters.Message.AfterMessageType}} AS VARCHAR(MAX))
                                            OR ({{Fields.Message.MessageType}} = CAST({{Parameters.Message.AfterMessageType}} AS VARCHAR(MAX))
                                                AND {{Fields.Message.Id}} > {{Parameters.Message.AfterId}}))))))
-                    AND {{Fields.Message.StoredAt}} < DATEADD(MICROSECOND, -1000, SYSDATETIME())
+                    AND {{Fields.Message.StoredAt}} < DATEADD(MICROSECOND, -1000, SYSDATETIMEOFFSET()) -- an instant, like stored_at; SYSDATETIME() is the server's local time without an offset
                     AND (
                         ISNULL({{Parameters.Message.Channels}}, '') = ''
                         OR {{Fields.Message.Channel}} IN {{Parameters.Message.Channels}}
