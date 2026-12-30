@@ -118,6 +118,11 @@ public static class EvDbStoreNames
             public static readonly string SpecVersion = toParamName(Projection.Message.SpecVersion);
             public static readonly string BatchSize = toParamName(nameof(EvDbGetMessagesParameters.BatchSize));
             public static readonly string SinceDate = toParamName(nameof(EvDbGetMessagesParameters.SinceDate));
+            public static readonly string HasCursor = toParamName(nameof(EvDbGetMessagesParameters.HasCursor));
+            public static readonly string AfterOffset = toParamName(nameof(EvDbGetMessagesParameters.AfterOffset));
+            public static readonly string AfterChannel = toParamName(nameof(EvDbGetMessagesParameters.AfterChannel));
+            public static readonly string AfterMessageType = toParamName(nameof(EvDbGetMessagesParameters.AfterMessageType));
+            public static readonly string AfterId = toParamName(nameof(EvDbGetMessagesParameters.AfterId));
             public static readonly string FromOffset = toParamName("FromOffset");
             public static readonly string ToOffset = toParamName("ToOffset");
         }

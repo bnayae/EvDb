@@ -68,6 +68,11 @@ internal static class QueryProvider
                 FROM {{tblInitial}}{0}
                 WHERE 
                     {{Fields.Message.StoredAt}} >= {{Parameters.Message.SinceDate}} 
+                    -- keyset: continue after the last message read, in the ORDER BY order
+                    AND ({{Fields.Message.StoredAt}} > {{Parameters.Message.SinceDate}}
+                         OR NOT {{Parameters.Message.HasCursor}}
+                         OR ("{{Fields.Message.Offset}}", {{Fields.Message.Channel}}, {{Fields.Message.MessageType}}, {{Fields.Message.Id}})
+                            > ({{Parameters.Message.AfterOffset}}, {{Parameters.Message.AfterChannel}}, {{Parameters.Message.AfterMessageType}}, {{Parameters.Message.AfterId}}))
                     AND {{Fields.Message.StoredAt}} < (CURRENT_TIMESTAMP - INTERVAL '1 millisecond')
                     AND (cardinality({{Parameters.Message.Channels}}) = 0 
                          OR
@@ -76,10 +81,10 @@ internal static class QueryProvider
                          OR
                         {{Fields.Message.MessageType}} = ANY({{Parameters.Message.MessageTypes}}))
                 ORDER BY {{Fields.Message.StoredAt}} ASC, 
-                         "{{Fields.Event.Offset}}" ASC, 
+                         "{{Fields.Message.Offset}}" ASC, 
                          {{Fields.Message.Channel}} ASC, 
                          {{Fields.Message.MessageType}} ASC, 
-                         {{Fields.Event.Id}} ASC
+                         {{Fields.Message.Id}} ASC
                 LIMIT {{Parameters.Message.BatchSize}};
                 """,
             GetMessagesOfStream = $$"""
@@ -131,7 +136,7 @@ internal static class QueryProvider
                     UNNEST({{Parameters.Event.Offset}}), 
                     UNNEST({{Parameters.Event.EventType}}), 
                     UNNEST({{Parameters.Event.CapturedAt}}), 
-                    NOW() AT TIME ZONE 'UTC', 
+                    NOW(), -- an instant; NOW() AT TIME ZONE 'UTC' is zone-less and is re-read in the session time zone
                     UNNEST({{Parameters.Event.CapturedBy}}), 
                     UNNEST({{Parameters.Event.TraceParent}}), 
                     UNNEST({{Parameters.Event.Baggage}}), 
@@ -166,7 +171,7 @@ internal static class QueryProvider
                     UNNEST({{Parameters.Message.EventType}}), 
                     UNNEST({{Parameters.Message.CapturedBy}}), 
                     UNNEST({{Parameters.Message.CapturedAt}}), 
-                    NOW() AT TIME ZONE 'UTC', 
+                    NOW(), -- an instant; NOW() AT TIME ZONE 'UTC' is zone-less and is re-read in the session time zone
                     UNNEST({{Parameters.Message.TraceParent}}), 
                     UNNEST({{Parameters.Message.Baggage}}), 
                     UNNEST({{Parameters.Message.SpecVersion}}), 

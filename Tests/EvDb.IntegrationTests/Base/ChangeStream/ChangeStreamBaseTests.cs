@@ -390,6 +390,122 @@ public abstract class ChangeStreamBaseTests : BaseIntegrationTests
 
     #endregion //  ChangeStream_SubscribeToMessageRecords_Succeed
 
+    #region ChangeStream_GetMessages_MoreThanABatchInOneSave_Succeed
+
+    /// <summary>
+    /// One save writes more messages than a fetch batch (300).
+    /// On Postgres they all share one stored_at (the transaction's start time),
+    /// so paging by stored_at alone re-reads the first batch forever.
+    /// Paging must continue after the last message read (stored_at, offset, channel, message type, id).
+    /// </summary>
+    [Fact]
+    public virtual async Task ChangeStream_GetMessages_MoreThanABatchInOneSave_Succeed()
+    {
+        const int BATCH_SIZE = 300;
+        int count = BATCH_SIZE * 2 + 50;
+        var cancellationDucraion = Debugger.IsAttached
+                                        ? TimeSpan.FromMinutes(10)
+                                        : TimeSpan.FromSeconds(10);
+
+        using var cts = new CancellationTokenSource(cancellationDucraion);
+        var cancellationToken = cts.Token;
+        var startAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+
+        await ProcuceStudentReceivedGradeAsync(count); // a single save (one transaction)
+        await Task.Delay(50); // Change stream ignore last ms
+
+        EvDbShardName shard = EvDbNoViewsOutbox.DEFAULT_SHARD_NAME;
+        IAsyncEnumerable<ActivityBag<EvDbMessage>> messages =
+                        _changeStream.GetFromOutboxAsync(shard, startAt, EvDbContinuousFetchOptions.ContinueWhenEmpty, cancellationToken);
+
+        var seen = new HashSet<long>();
+        await foreach (EvDbMessage message in messages)
+        {
+            if (message.StreamCursor.StreamId != _streamId.ToString())
+                continue;
+            Assert.True(seen.Add(message.StreamCursor.Offset), $"Offset {message.StreamCursor.Offset} was delivered twice");
+            if (seen.Count == count)
+                await cts.CancelAsync();
+        }
+
+        Assert.Equal(count, seen.Count);
+    }
+
+    #endregion //  ChangeStream_GetMessages_MoreThanABatchInOneSave_Succeed
+
+    #region ChangeStream_GetMessages_BatchEndsInsideTies_Succeed
+
+    /// <summary>
+    /// Every row shares one stored_at, and the batch ends (300, 600, 900) fall inside ties
+    /// on each part of the paging key, so every branch of the continuation predicate runs:
+    /// row 300 ends inside a message-type tie, row 600 inside an id tie (same offset, channel and type,
+    /// different streams), row 900 inside a channel tie.
+    /// Relational stores only: the rows are written directly with an explicit stored_at.
+    /// </summary>
+    [Fact]
+    public virtual async Task ChangeStream_GetMessages_BatchEndsInsideTies_Succeed()
+    {
+        if (_storeType is not (StoreType.Postgres or StoreType.SqlServer))
+            return;
+
+        // The fetch batch size (EvDbGetMessagesParameters).
+        const int BATCH_SIZE = 300;
+        var cancellationDucraion = Debugger.IsAttached
+                                        ? TimeSpan.FromMinutes(10)
+                                        : TimeSpan.FromSeconds(10);
+        using var cts = new CancellationTokenSource(cancellationDucraion);
+        var cancellationToken = cts.Token;
+
+        DateTimeOffset storedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        const string STREAM_TYPE = "keyset-paging";
+        string streamA = $"a-{Guid.NewGuid():N}";
+        string streamB = $"b-{Guid.NewGuid():N}";
+        string streamC = $"c-{Guid.NewGuid():N}";
+        var rows = new List<RelationalOutboxTestHelper.RawOutboxRow>();
+        long offset = 0;
+        void Filler(int count)
+        {
+            for (int i = 0; i < count; i++)
+                rows.Add(new(Guid.NewGuid(), STREAM_TYPE, streamA, ++offset, "c", "t", storedAt));
+        }
+        void Group(params (string Stream, string Channel, string Type)[] members)
+        {
+            offset++;
+            foreach (var (stream, channel, type) in members)
+                rows.Add(new(Guid.NewGuid(), STREAM_TYPE, stream, offset, channel, type, storedAt));
+        }
+
+        Filler(BATCH_SIZE - 2);                                         // rows 1..298
+        Group((streamA, "c", "t1"), (streamA, "c", "t2"), (streamA, "c", "t3")); // rows 299..301: ends inside a message-type tie
+        Filler(BATCH_SIZE - 3);                                         // rows 302..598
+        Group((streamA, "c", "t"), (streamB, "c", "t"), (streamC, "c", "t"));    // rows 599..601: ends inside an id tie
+        Filler(BATCH_SIZE - 3);                                         // rows 602..898
+        Group((streamA, "c1", "t"), (streamA, "c2", "t"), (streamA, "c3", "t")); // rows 899..901: ends inside a channel tie
+        Filler(5);
+
+        EvDbShardName shard = EvDbNoViewsOutbox.DEFAULT_SHARD_NAME;
+        await RelationalOutboxTestHelper.InsertOutboxAsync(_storeType, StorageContext, shard, rows);
+
+        var ours = new HashSet<string> { streamA, streamB, streamC };
+        var expected = rows.Select(r => r.Id).ToHashSet();
+        var seen = new HashSet<Guid>();
+        IAsyncEnumerable<ActivityBag<EvDbMessage>> messages =
+                        _changeStream.GetFromOutboxAsync(shard, storedAt.AddMinutes(-1), EvDbContinuousFetchOptions.ContinueWhenEmpty, cancellationToken);
+        await foreach (EvDbMessage message in messages)
+        {
+            if (!ours.Contains(message.StreamCursor.StreamId))
+                continue;
+            Assert.True(seen.Add(message.Id), $"Message {message.Id} was delivered twice");
+            if (seen.Count == expected.Count)
+                await cts.CancelAsync();
+        }
+
+        Assert.Equal(expected.Count, seen.Count);
+        Assert.Subset(expected, seen);
+    }
+
+    #endregion //  ChangeStream_GetMessages_BatchEndsInsideTies_Succeed
+
     #region ProcuceStudentReceivedGradeAsync
 
     private async Task ProcuceStudentReceivedGradeAsync(int numOfGrades = 3, int seed = 0)
